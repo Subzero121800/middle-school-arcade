@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Sub Day</title>
+<meta name="description" content="Sub Day is a 3D browser comedy game set in a middle school classroom with a substitute teacher. You hold to wind the whole class into chaos while the sub writes on the board, then let go so everyone is seated before the sub turns around. One-button push-your-luck game with an energy meter, four substitutes and a low-poly classroom. Also a red light green light game, classroom chaos game, timing game.">
+<style>
+:root{--ink:#1c1917;--paper:#fffdf5;--board:#14532d;--hot:#dc2626;--go:#16a34a;--gold:#facc15}
+html,body{margin:0;height:100%;overflow:hidden;background:#f5efe0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{display:block;position:fixed;inset:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#hud{position:fixed;inset:0;pointer-events:none;display:none}
+#top{position:absolute;left:10px;top:10px;right:118px;max-width:400px;background:var(--paper);border:3px solid var(--ink);border-radius:12px;padding:6px 10px;box-shadow:3px 3px 0 var(--ink)}
+#who{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.7}
+#cht{font-weight:800;font-size:15px}
+#chb{height:10px;margin-top:4px;background:#0002;border-radius:6px;overflow:hidden}
+#chf{display:block;height:100%;width:0;background:var(--go)}
+#bell{position:absolute;right:10px;top:10px;background:var(--ink);color:var(--gold);font:800 26px ui-monospace,monospace;padding:6px 12px;border-radius:12px}
+#strk{position:absolute;right:12px;top:58px;font-size:20px;font-weight:900;letter-spacing:4px;color:#fff;text-shadow:0 1px 3px #000}
+#status{position:absolute;left:0;right:0;top:100px;text-align:center;font-weight:900;font-size:26px;letter-spacing:.04em;color:#fff;text-shadow:0 2px 0 var(--ink),0 0 10px #000}
+#toast{position:absolute;left:12px;right:12px;top:150px;text-align:center;font-weight:800;font-size:18px;color:#fff;text-shadow:0 2px 0 var(--ink),0 0 8px #000;opacity:0;transition:opacity .25s}
+#enw{position:absolute;left:10px;right:10px;bottom:14px;max-width:460px;margin:auto}
+#hint{text-align:center;font-size:13px;font-weight:700;color:#fff;text-shadow:0 1px 3px #000;margin-bottom:6px}
+#enl{display:flex;justify-content:space-between;font-size:11px;font-weight:800;letter-spacing:.12em;color:#fff;text-shadow:0 1px 2px #000}
+#enb{position:relative;height:20px;background:linear-gradient(90deg,#22c55e,#facc15 55%,#dc2626);border:2px solid #fff;border-radius:12px;overflow:hidden}
+#enf{position:absolute;right:0;top:0;height:100%;width:100%;background:#292524}
+#risk{position:absolute;top:0;width:3px;height:100%;background:#fff;box-shadow:0 0 0 1px #000;display:none}
+#ov{position:fixed;inset:0;background:#1c1917cc;display:flex;align-items:center;justify-content:center;padding:16px}
+#card{background:var(--paper);border:4px solid var(--ink);border-radius:16px;box-shadow:6px 6px 0 var(--gold);padding:18px 20px;max-width:440px;width:100%;max-height:92vh;overflow:auto}
+#card h1{margin:0 0 4px;font-size:36px;letter-spacing:-.02em}
+#card h2{margin:0 0 8px;font-size:22px}
+#card p{margin:8px 0;line-height:1.4}
+#card table{width:100%;border-collapse:collapse;font:14px ui-monospace,monospace;margin:8px 0}
+#card td{padding:3px 0;border-bottom:1px dashed #0003}
+#card td:last-child{text-align:right;font-weight:800}
+#card small{opacity:.7}
+#go{margin-top:10px;width:100%;padding:14px;font-size:18px;font-weight:900;color:#fff;background:var(--board);border:3px solid var(--ink);border-radius:12px;box-shadow:3px 3px 0 var(--ink)}
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="top"><span id="who"></span><span id="cht"></span><div id="chb"><i id="chf"></i></div></div>
+  <div id="bell">0:00</div>
+  <div id="strk"></div>
+  <div id="status"></div>
+  <div id="toast"></div>
+  <div id="enw">
+    <div id="hint">HOLD to unleash the class. LET GO before the sub turns around.</div>
+    <div id="enl"><span>ENERGY</span><span id="enx"></span></div>
+    <div id="enb"><i id="enf"></i><i id="risk"></i></div>
+  </div>
+</div>
+<div id="ov"><div id="card"></div></div>
+<script src="../../shared/three.min.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.random() * a.length | 0];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+// ---------- renderer and scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf5efe0);
+const cam = new THREE.PerspectiveCamera(55, 1, 0.1, 200);
+const camBase = new THREE.Vector3();
+function fit() {
+  renderer.setSize(innerWidth, innerHeight);
+  cam.aspect = innerWidth / innerHeight;
+  if (cam.aspect < 1) { cam.fov = 70; camBase.set(0, 11.5, 17.5); } else { cam.fov = 52; camBase.set(0, 8.2, 14.5); }
+  cam.updateProjectionMatrix();
+}
+addEventListener('resize', fit); fit();
+const hemi = new THREE.HemisphereLight(0xffffff, 0x9a8f80, 0.85); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 0.5); sun.position.set(-8, 14, 10); scene.add(sun);
+
+const mat = c => new THREE.MeshLambertMaterial({ color: c });
+function box(w, h, d, c, x, y, z, parent) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
+  m.position.set(x, y, z); (parent || scene).add(m); return m;
+}
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d')); return new THREE.CanvasTexture(c);
+}
+function emoji(ch, size) {
+  const t = canvasTex(128, 128, g => { g.font = '96px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 64, 72); });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true })); s.scale.set(size || 1, size || 1, 1); return s;
+}
+
+// ---------- the classroom ----------
+const floorTex = canvasTex(128, 128, g => {
+  g.fillStyle = '#d9bf95'; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#cfb386'; g.fillRect(0, 0, 64, 64); g.fillRect(64, 64, 64, 64);
+});
+floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping; floorTex.repeat.set(5, 8);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(18, 30), new THREE.MeshLambertMaterial({ map: floorTex }));
+floor.rotation.x = -Math.PI / 2; floor.position.z = 4; scene.add(floor);
+box(18.6, 8, 0.3, 0xf3ead6, 0, 4, -10.3);
+box(0.3, 8, 30, 0xeadfc8, -9.15, 4, 4); box(0.3, 8, 30, 0xeadfc8, 9.15, 4, 4);
+[-5, 0, 5].forEach(z => box(0.1, 2.6, 3.2, 0xa5d8ff, -8.95, 3.6, z));
+box(0.12, 4.2, 2, 0x7c4a21, 8.95, 2.1, -6);
+box(9.6, 3.7, 0.12, 0x7c5a2a, 0, 3.5, -10.12);
+const boardCv = document.createElement('canvas'); boardCv.width = 768; boardCv.height = 288;
+const boardTex = new THREE.CanvasTexture(boardCv);
+const board = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 3.3), new THREE.MeshBasicMaterial({ map: boardTex }));
+board.position.set(0, 3.5, -10.04); scene.add(board);
+{ const c = emoji('🕒', 1.3); c.position.set(6.6, 6.4, -10); scene.add(c); }
+{ const a = emoji('🍎', 0.7); a.position.set(6.1, 1.55, -7.6); scene.add(a); }
+box(3, 1.1, 1.3, 0x8b6f47, 6, 0.55, -7.6);
+{
+  const t = canvasTex(256, 320, g => {
+    g.fillStyle = '#0ea5e9'; g.fillRect(0, 0, 256, 320); g.fillStyle = '#fff'; g.textAlign = 'center';
+    g.font = 'bold 40px sans-serif'; g.fillText('HANG IN', 128, 70); g.fillText('THERE', 128, 116); g.font = '120px serif'; g.fillText('🐱', 128, 250);
+  });
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.9), new THREE.MeshBasicMaterial({ map: t })); p.position.set(-6.9, 5.6, -10.1); scene.add(p);
+}
+
+// ---------- people ----------
+function person(shirt, scale) {
+  const g = new THREE.Group();
+  const skin = pick([0xf2c9a1, 0xd9a066, 0x8d5a3b, 0xf7dcc0, 0xb97a4e]);
+  box(0.7, 0.8, 0.45, shirt, 0, 1.0, 0, g);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), mat(skin)); head.position.y = 1.72; g.add(head);
+  box(0.6, 0.2, 0.6, pick([0x2b1b12, 0x111111, 0x6b4423, 0xc9a227, 0x7a2e1c]), 0, 1.98, -0.03, g);
+  box(0.09, 0.09, 0.05, 0x111111, -0.12, 1.76, 0.3, g); box(0.09, 0.09, 0.05, 0x111111, 0.12, 1.76, 0.3, g);
+  box(0.26, 0.6, 0.3, 0x1f2a44, -0.18, 0.3, 0, g); box(0.26, 0.6, 0.3, 0x1f2a44, 0.18, 0.3, 0, g);
+  const arms = [-1, 1].map(sx => {
+    const a = new THREE.Group(); a.position.set(sx * 0.45, 1.36, 0); box(0.18, 0.65, 0.18, skin, 0, -0.3, 0, a); g.add(a); return a;
+  });
+  g.userData.arms = arms; g.scale.setScalar(scale || 1);
+  return g;
+}
+const kids = [];
+[-4.5, -1.5, 1.5, 4.5].forEach((z, r) => [-3.2, 0, 3.2].forEach((x, c) => {
+  const desk = new THREE.Group(); desk.position.set(x, 0, z - 0.8); scene.add(desk);
+  box(1.5, 0.08, 0.9, 0xc8a26b, 0, 0.78, 0, desk); box(0.12, 0.78, 0.12, 0x64748b, 0, 0.39, 0, desk);
+  const g = person(pick([0xf59e0b, 0x10b981, 0xec4899, 0x8b5cf6, 0x14b8a6, 0xf97316, 0x3b82f6, 0xe11d48]), rnd(0.88, 1.05));
+  g.rotation.y = Math.PI; scene.add(g);
+  const halo = emoji('😇', 0.8); halo.position.set(x, 2.5, z); halo.visible = false; scene.add(halo);
+  kids.push({ g, desk, halo, x, z, ph: rnd(0, 6.28), spin: 0, rate: rnd(0.85, 1.2) });
+}));
+const sub = person(0xf472b6, 1.45); scene.add(sub); sub.position.set(0, 0, -8.6);
+const subShirt = sub.children[0].material;
+const qmark = emoji('❓', 1.4); qmark.position.set(0, 3.6, 0); sub.add(qmark); qmark.visible = false;
+const bang = emoji('❗', 1.6); bang.position.set(0, 3.6, 0); sub.add(bang); bang.visible = false;
+
+// flying paper
+const planeGeo = new THREE.ConeGeometry(0.16, 0.6, 3); planeGeo.rotateX(Math.PI / 2); planeGeo.scale(1, 0.35, 1);
+const ballGeo = new THREE.SphereGeometry(0.13, 8, 6), white = mat(0xffffff);
+const fl = [];
+for (let i = 0; i < 44; i++) {
+  const m = new THREE.Mesh(i % 3 ? planeGeo : ballGeo, white); m.visible = false; scene.add(m);
+  fl.push({ m, u: 1, d: 1, h: 1, a: new THREE.Vector3(), b: new THREE.Vector3() });
+}
+function launch() {
+  const f = fl.find(q => q.u >= 1); if (!f) return;
+  const k = pick(kids), k2 = pick(kids);
+  f.a.set(k.x, 2.4, k.z);
+  if (Math.random() < 0.25) f.b.set(rnd(-4, 4), rnd(2, 4.5), -9.8); else f.b.set(k2.x + rnd(-1, 1), 1.2, k2.z + rnd(-1, 1));
+  f.u = 0; f.d = rnd(0.7, 1.3); f.h = rnd(1, 3.2); f.m.visible = true;
+}
+
+// ---------- audio ----------
+let AC = null, whine = null, whineGain = null;
+function audio() {
+  try {
+    if (!AC) {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      whine = AC.createOscillator(); whineGain = AC.createGain(); whine.type = 'sawtooth'; whineGain.gain.value = 0;
+      whine.connect(whineGain); whineGain.connect(AC.destination); whine.start();
+    }
+    if (AC.state === 'suspended') AC.resume();
+  } catch (e) { AC = null; }
+}
+function beep(f, d, type, v, slide) {
+  if (!AC) return;
+  try {
+    const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
+    o.type = type || 'square'; o.frequency.setValueAtTime(f, t);
+    if (slide) o.frequency.linearRampToValueAtTime(Math.max(40, f + slide), t + d);
+    g.gain.setValueAtTime(v || 0.07, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+    o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + d);
+  } catch (e) {}
+}
+const sfx = {
+  hmm: () => { beep(520, 0.12, 'triangle', 0.12); setTimeout(() => beep(700, 0.18, 'triangle', 0.12), 120); },
+  busted: () => { beep(2000, 0.45, 'square', 0.07, 250); setTimeout(() => beep(180, 0.4, 'sawtooth', 0.1, -100), 200); },
+  close: () => { beep(880, 0.08); setTimeout(() => beep(1320, 0.14), 80); },
+  bell: () => { for (let i = 0; i < 6; i++) setTimeout(() => beep(i % 2 ? 880 : 1100, 0.12, 'triangle', 0.12), i * 110); },
+  chalk: () => beep(rnd(1500, 2100), 0.03, 'square', 0.012)
+};
+
+// ---------- the substitutes ----------
+const SUBS = [
+  { name: 'Ms. Pennywhistle', tag: 'First day subbing. She believes in you. That is her mistake.', shirt: 0xf472b6,
+    warn: 1.5, write: [3.5, 6], watch: [1.3, 2.1], fake: 0, bell: 45, quota: 900, mult: 1,
+    board: 'Please read chapter 4 quietly. I trust you! :)',
+    caught: ['"I… I thought we had an understanding."', '"Is this how you act for your real teacher?" (Worse.)', '"I\'m going to have to leave a note."'],
+    calm: ['"Such a lovely class."', '"You\'re all so quiet today!"', 'She suspects nothing.'] },
+  { name: 'Mr. Dunmore', tag: 'Thirty years of subbing. Turns around faster, and sometimes just pretends to.', shirt: 0x64748b,
+    warn: 1.2, write: [2.5, 5], watch: [1.2, 2.2], fake: 0.2, bell: 50, quota: 1500, mult: 1.5,
+    board: 'Worksheet pages 12 to 19. Yes, all of them. No talking.',
+    caught: ['"I have seen everything. I have now seen this."', '"Sit. Down."', '"Whose airplane is this? It\'s well made. Whose is it?"'],
+    calm: ['"Hm."', 'He returns to his crossword.', '"…I heard something."'] },
+  { name: 'Coach Brick', tag: 'Subbing for Art. Has a whistle. Does not know what Art is.', shirt: 0xdc2626,
+    warn: 1.0, write: [1.8, 4.2], watch: [1.1, 2], fake: 0.3, bell: 55, quota: 1800, mult: 2.5,
+    board: 'ART CLASS. Draw a fruit. Any fruit. Do it quietly.',
+    caught: ['"DROP AND GIVE ME A STILL LIFE."', 'TWEEEEEET.', '"That\'s a lap. That\'s a lap for everybody."'],
+    calm: ['"Good hustle on the sitting."', '"Nice form. Quiet form."'] },
+  { name: 'Vice Principal Graves', tag: 'Eyes in the back of her head. And the front. Almost no warning.', shirt: 0x1f2937,
+    warn: 0.85, write: [0.8, 3.8], watch: [1, 1.9], fake: 0.4, bell: 60, quota: 2100, mult: 4,
+    board: 'I will be covering this class. I am always watching.',
+    caught: ['"My office. You know the way."', '"I heard that from the parking lot."', 'She writes something down. It is your name.'],
+    calm: ['"…"', 'She adjusts her glasses. Slowly.'] }
+];
+const STAGES = [[0, ''], [0.08, 'whispering'], [0.25, 'PAPER AIRPLANES'], [0.5, 'STANDING ON DESKS'], [0.75, 'FULL PANDEMONIUM']];
+
+const G = { round: 0, total: 0, slips: 0, best: 0 };
+const S = { state: 'menu', sub: SUBS[0], t: 0, bell: 0, chaos: 0, strikes: 0 };
+const T = { phase: 'write', t: 0, fake: false, rot: Math.PI, chars: 0, drawn: -1, peak: 0, zeroAt: -9, chalk: 0, first: true };
+const inp = { hold: false };
+let E = 0, dispE = 0, spawnAcc = 0;
+
+// ---------- HUD helpers ----------
+let toastT = null;
+function toast(msg) {
+  const el = $('toast'); el.textContent = msg; el.style.opacity = 1;
+  clearTimeout(toastT); toastT = setTimeout(() => { el.style.opacity = 0; }, 2000);
+}
+function show(html, label, fn) {
+  S.state = 'card'; inp.hold = false;
+  $('card').innerHTML = html + '<button id="go">' + label + '</button>';
+  $('ov').style.display = 'flex';
+  $('go').onclick = () => { audio(); fn(); };
+}
+function drawBoard() {
+  const g = boardCv.getContext('2d'), s = S.sub;
+  g.fillStyle = '#14532d'; g.fillRect(0, 0, 768, 288);
+  g.fillStyle = '#f8fafc'; g.font = '38px "Comic Sans MS","Chalkboard SE",cursive'; g.textBaseline = 'top';
+  const words = s.board.slice(0, T.chars | 0).split(' '); let line = '', y = 22;
+  for (const w of words) { if ((line + ' ' + w).length > 30) { g.fillText(line, 28, y); y += 50; line = w; } else line = line ? line + ' ' + w : w; }
+  g.fillText(line, 28, y);
+  g.font = 'bold 32px sans-serif'; g.fillStyle = '#fde047';
+  g.fillText('NAMES: the whole class ' + '✗'.repeat(S.strikes), 28, 236);
+  boardTex.needsUpdate = true; T.drawn = (T.chars | 0) + S.strikes * 1000;
+}
+
+// ---------- round flow ----------
+function enter(ph) {
+  const s = S.sub; T.phase = ph;
+  if (ph === 'write') { T.t = T.first ? Math.max(3.5, rnd(s.write[0], s.write[1])) : rnd(s.write[0], s.write[1]); T.first = false; T.peak = 0; }
+  if (ph === 'warn') { T.t = s.warn; T.fake = Math.random() < s.fake; sfx.hmm(); }
+  if (ph === 'watch') T.t = rnd(s.watch[0], s.watch[1]);
+  if (ph === 'lecture') T.t = 1.9;
+}
+function startRound(i) {
+  G.round = i; const s = SUBS[i]; S.sub = s;
+  S.t = 0; S.bell = s.bell; S.chaos = 0; S.strikes = 0; E = 0; dispE = 0; inp.hold = false;
+  T.first = true; T.chars = 0; T.rot = Math.PI; subShirt.color.setHex(s.shirt);
+  enter('write'); drawBoard();
+  $('who').textContent = 'Period ' + (i + 1) + ' · ' + s.name;
+  $('hint').style.display = i === 0 ? 'block' : 'none';
+  const cap = (s.warn - 0.3) * 125 + 6; $('risk').style.display = cap < 100 ? 'block' : 'none'; $('risk').style.left = cap + '%';
+  $('ov').style.display = 'none'; $('hud').style.display = 'block'; S.state = 'play';
+}
+function intro(i) {
+  $('hud').style.display = 'none';
+  const s = SUBS[i];
+  show('<h2>Period ' + (i + 1) + ': ' + s.name + '</h2><p>' + s.tag + '</p><table><tr><td>Chaos needed</td><td>' + s.quota +
+    '</td></tr><tr><td>Points multiplier</td><td>×' + s.mult + '</td></tr><tr><td>Bell in</td><td>' + s.bell + 's</td></tr><tr><td>Warning before the turn</td><td>' + s.warn.toFixed(1) + 's</td></tr></table>' +
+    '<p><small>The wilder the class, the longer it takes everyone to sit back down.' + (s.warn < 1.1 ? ' Past the white line on the energy bar, you will not make it.' : '') + '</small></p>', 'Begin', () => startRound(i));
+}
+function endRound(why) {
+  $('hud').style.display = 'none'; if (whineGain) whineGain.gain.value = 0;
+  const s = S.sub, c = Math.round(S.chaos);
+  if (why === 'office') {
+    sfx.busted();
+    return show('<h2>Sent to the office.</h2><p>Three strikes. ' + s.name + ' has written a note. The note has a second page.</p>', 'Try that period again', () => startRound(G.round));
+  }
+  sfx.bell();
+  if (c < s.quota) {
+    return show('<h2>The bell rang.</h2><p>Chaos: <b>' + c + '</b> of ' + s.quota + '. The sub reported a "pleasant, well-behaved class." You have never been so insulted.</p>',
+      'Try that period again', () => startRound(G.round));
+  }
+  G.total += c; G.slips += S.strikes;
+  const stars = c >= s.quota * 2 ? '★★★' : c >= s.quota * 1.4 ? '★★☆' : '★☆☆';
+  if (G.round === SUBS.length - 1) return report();
+  show('<h2>' + s.name + ' survived. Barely.</h2><table><tr><td>Chaos</td><td>' + c + ' / ' + s.quota + '</td></tr><tr><td>Rating</td><td>' + stars +
+    '</td></tr><tr><td>Strikes</td><td>' + S.strikes + '</td></tr></table>', 'Next period', () => intro(G.round + 1));
+}
+function report() {
+  const rank = G.total >= 11000 ? 'Hall of Fame. Subs request other schools.' : G.total >= 8000 ? 'Certified menace.' : 'Promising troublemaker.';
+  G.best = Math.max(G.best, G.total);
+  show('<h2>Note for your teacher</h2><p>"Your class was… energetic."</p><table><tr><td>Total chaos</td><td>' + G.total + '</td></tr><tr><td>Strikes</td><td>' + G.slips +
+    '</td></tr><tr><td>Best day</td><td>' + G.best + '</td></tr></table><p><b>' + rank + '</b></p>',
+    'Another sub tomorrow', () => { G.total = 0; G.slips = 0; intro(0); });
+}
+function menu(resume) {
+  show('<h1>SUB DAY</h1><p><b>There is a substitute teacher. You know what to do.</b></p>' +
+    '<p><b>Hold</b> anywhere (or Space) to wind the class up while the sub writes on the board. <b>Let go</b> so everyone is sitting like angels before the sub turns around.</p>' +
+    '<p>More energy means more chaos points. It also means a longer scramble back to your seats.</p><p><small>Prototype build. Four substitutes, about four minutes.</small></p>',
+    resume ? 'Continue the day' : 'Start class', () => intro(resume || 0));
+}
+function caught() {
+  S.strikes++; E = 0; sfx.busted(); toast(pick(S.sub.caught)); drawBoard();
+  if (S.strikes >= 3) return endRound('office');
+  enter('lecture');
+}
+
+// ---------- input ----------
+addEventListener('pointerdown', e => { if (S.state === 'play') { audio(); inp.hold = true; } });
+addEventListener('pointerup', () => { inp.hold = false; });
+addEventListener('pointercancel', () => { inp.hold = false; });
+addEventListener('blur', () => { inp.hold = false; });
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter') { if (S.state === 'play') { inp.hold = true; e.preventDefault(); } } });
+addEventListener('keyup', e => { if (e.code === 'Space' || e.code === 'Enter') inp.hold = false; });
+
+// ---------- update ----------
+function update(dt) {
+  S.t += dt; const s = S.sub, prevE = E;
+  // energy
+  if (inp.hold && T.phase !== 'lecture') E += (24 + 0.5 * E) * dt; else E -= 125 * dt;
+  E = clamp(E, 0, 100); T.peak = Math.max(T.peak, E);
+  if (prevE > 6 && E <= 6) T.zeroAt = S.t;
+  S.chaos += 90 * s.mult * Math.pow(E / 100, 1.6) * dt;
+  // the sub
+  T.t -= dt;
+  if (T.phase === 'write') {
+    T.chars = Math.min(s.board.length, T.chars + dt * 7);
+    T.chalk -= dt; if (T.chalk <= 0) { T.chalk = rnd(0.12, 0.3); sfx.chalk(); }
+    if (T.t <= 0) enter('warn');
+  } else if (T.phase === 'warn') {
+    if (T.t <= 0) {
+      if (T.fake) { enter('write'); toast('…false alarm.'); }
+      else {
+        enter('watch'); T.rot = 0;
+        if (E > 6) return caught();
+        if (T.peak > 35 && S.t - T.zeroAt < 0.25) { const b = Math.round(T.peak * s.mult); S.chaos += b; toast('CLOSE CALL! +' + b + ' 😇'); sfx.close(); }
+        else if (T.peak > 35) toast(pick(s.calm));
+      }
+    }
+  } else if (T.phase === 'watch') {
+    if (E > 6) return caught();
+    if (T.t <= 0) enter('write');
+  } else if (T.phase === 'lecture') {
+    if (T.t <= 0) enter('write');
+  }
+  // bell
+  S.bell -= dt; if (S.bell <= 0) return endRound('bell');
+  // HUD
+  const st = $('status');
+  if (T.phase === 'write') { st.textContent = 'BACK IS TURNED. GO!'; st.style.color = '#86efac'; }
+  else if (T.phase === 'warn') { st.textContent = 'UH OH…'; st.style.color = '#fde047'; }
+  else if (T.phase === 'watch') { st.textContent = 'ACT NORMAL'; st.style.color = '#fca5a5'; }
+  else { st.textContent = 'BUSTED'; st.style.color = '#fca5a5'; }
+  const b = Math.ceil(Math.max(0, S.bell));
+  $('bell').textContent = (b / 60 | 0) + ':' + String(b % 60).padStart(2, '0');
+  $('strk').textContent = '✗'.repeat(S.strikes) + '○'.repeat(3 - S.strikes);
+  $('cht').textContent = 'Chaos ' + Math.round(S.chaos) + ' / ' + s.quota;
+  $('chf').style.width = clamp(S.chaos / s.quota, 0, 1) * 100 + '%'; $('chf').style.background = S.chaos >= s.quota ? '#facc15' : '#16a34a';
+  $('enf').style.width = (100 - E) + '%';
+  let lab = ''; for (const [v, n] of STAGES) if (E / 100 >= v) lab = n; $('enx').textContent = lab;
+}
+
+function animate(dt, t) {
+  const play = S.state === 'play';
+  dispE += ((play ? E / 100 : 0) - dispE) * Math.min(1, dt * 7);
+  const e = dispE, stand = smooth(0.45, 0.6, e), up = smooth(0.02, 0.15, e), wild = smooth(0.7, 1, e);
+  for (const k of kids) {
+    const j = Math.abs(Math.sin(t * (5 + 9 * e) * k.rate + k.ph)) * (0.15 + 1.5 * e) * e;
+    k.g.position.set(k.x, -0.35 * (1 - up) + 0.86 * stand + j, k.z - 0.8 * stand);
+    if (wild > 0) k.spin += dt * 11 * wild; else { k.spin %= Math.PI * 2; k.spin *= Math.exp(-9 * dt); }
+    k.g.rotation.y = Math.PI + Math.sin(t * 3 * k.rate + k.ph) * e * 1.1 + k.spin;
+    const au = smooth(0.2, 0.5, e);
+    k.g.userData.arms[0].rotation.z = -(au * 2.6 + Math.sin(t * 12 + k.ph) * 0.3 * au);
+    k.g.userData.arms[1].rotation.z = au * 2.6 + Math.sin(t * 12 + k.ph + 1) * 0.3 * au;
+    k.desk.position.y = Math.abs(Math.sin(t * 14 + k.ph)) * 0.25 * smooth(0.85, 1, e);
+    k.halo.visible = play && (T.phase === 'watch') && e < 0.08; k.halo.position.y = 2.45 + Math.sin(t * 4 + k.ph) * 0.08;
+  }
+  // flying paper
+  if (play && e > 0.15) { spawnAcc += e * 16 * dt; while (spawnAcc > 1) { launch(); spawnAcc--; } }
+  for (const f of fl) {
+    if (f.u >= 1) continue;
+    f.u += dt / f.d;
+    if (f.u >= 1) { f.m.visible = false; continue; }
+    f.m.position.lerpVectors(f.a, f.b, f.u); f.m.position.y += f.h * Math.sin(Math.PI * f.u); f.m.lookAt(f.b);
+  }
+  // the sub
+  const want = play && (T.phase === 'watch' || T.phase === 'lecture') ? 0 : Math.PI;
+  T.rot += (want - T.rot) * Math.min(1, dt * 16);
+  sub.rotation.y = T.rot + (play && T.phase === 'warn' ? Math.sin(t * 30) * 0.06 : 0);
+  const writing = play && T.phase === 'write';
+  sub.position.x += ((writing ? -3 + (T.chars % 30) / 30 * 6 : sub.position.x) - sub.position.x) * Math.min(1, dt * 2);
+  sub.userData.arms[1].rotation.x = writing ? -2.3 + Math.sin(t * 22) * 0.18 : 0;
+  sub.userData.arms[0].rotation.z = play && T.phase === 'lecture' ? -2.2 + Math.sin(t * 18) * 0.25 : 0;
+  qmark.visible = play && T.phase === 'warn'; if (qmark.visible) qmark.scale.setScalar(1.2 + Math.sin(t * 18) * 0.25);
+  bang.visible = play && T.phase === 'lecture';
+  if ((T.chars | 0) + S.strikes * 1000 !== T.drawn) drawBoard();
+  // lights, camera, sound
+  hemi.color.setHSL((t * 0.9) % 1, 0.85 * wild, 1 - 0.4 * wild);
+  cam.position.copy(camBase);
+  const sh = e * e * 0.22; cam.position.x += rnd(-1, 1) * sh; cam.position.y += rnd(-1, 1) * sh;
+  cam.lookAt(0, 1.8, -3.5);
+  if (whine) { whine.frequency.value = 110 + e * 620; whineGain.gain.value = play ? e * e * 0.03 : 0; }
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (S.state === 'play') update(dt);
+  animate(dt, now / 1000);
+  renderer.render(scene, cam);
+  requestAnimationFrame(frame);
+}
+
+// ---------- boot ----------
+window.__sub = { S, T, G, SUBS, inp, update, startRound, energy: () => E };
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({ round: G.round, total: G.total, slips: G.slips, best: G.best }));
+function boot(d) {
+  d = d || {};
+  if (typeof d.total === 'number') G.total = d.total;
+  if (typeof d.slips === 'number') G.slips = d.slips;
+  if (typeof d.best === 'number') G.best = d.best;
+  drawBoard(); menu(d.round > 0 && d.round < SUBS.length ? d.round : 0);
+  requestAnimationFrame(frame);
+}
+if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data);
+})();
+</script>
+</body>
+</html>

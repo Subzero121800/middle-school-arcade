@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Locker Combo</title>
+<link rel="stylesheet" href="../../shared/kit.css">
+</head>
+<body>
+<script src="../../shared/three.min.js"></script>
+<script src="../../shared/kit.js"></script>
+<script>
+(() => {
+'use strict';
+// Locker Combo: tap when the needle is inside the green. Three hits opens a locker.
+const K = Kit.init({ bg: 0x334155, accent: '#2563eb', camP: [0, 2.2, 7.6], camL: [0, 2.2, 5.8], look: [0, 2.2, 0], fovP: 62, fovL: 50 });
+const { box, rnd, pick } = K;
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+// ---------- the hallway ----------
+box(30, 9, 0.4, 0xe7dcc3, 0, 4.5, -0.7);
+K.floor(30, 8, '#d9cfb6', '#cfc4a8').position.set(0, 0, 3);
+for (let i = -5; i <= 5; i++) if (i) box(1.86, 4.4, 0.3, i % 2 ? 0x345f9e : 0x3b6fb6, i * 1.95, 2.2, -0.35);
+box(1.86, 4.4, 0.1, 0x0f172a, 0, 2.2, -0.45);
+const ITEMS = [['🍌', 'A banana. From September.'], ['🧦', 'One sock. Not yours.'], ['📚', 'The library book. It is $14 overdue.'], ['🥪', 'A sandwich. It has opinions now.'],
+  ['📝', 'Your permission slip. Due last week.'], ['🧃', 'A juice box, fully inflated.'], ['🎺', 'Someone else\'s trombone.'], ['🕷️', 'Nothing. Wait. Something moved.']];
+const sprites = ITEMS.map(it => { const s = K.emoji(it[0], 1.7); s.position.set(0, 2.4, -0.3); s.visible = false; K.scene.add(s); return s; });
+const door = new THREE.Group(); door.position.set(-0.93, 0, -0.2); K.scene.add(door);
+const doorMesh = box(1.86, 4.4, 0.12, 0xe11d48, 0.93, 2.2, 0, door);
+for (let i = 0; i < 4; i++) box(1.1, 0.06, 0.02, 0x0f172a, 0.93, 3.7 + i * 0.16, 0.07, door);
+const dialTex = K.canvasTex(256, 256, g => {
+  g.fillStyle = '#111827'; g.beginPath(); g.arc(128, 128, 126, 0, 7); g.fill();
+  g.strokeStyle = '#e5e7eb'; g.fillStyle = '#e5e7eb'; g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let i = 0; i < 40; i++) {
+    const a = i / 40 * Math.PI * 2, r0 = i % 5 ? 112 : 100; g.lineWidth = i % 5 ? 2 : 4;
+    g.beginPath(); g.moveTo(128 + Math.sin(a) * r0, 128 - Math.cos(a) * r0); g.lineTo(128 + Math.sin(a) * 124, 128 - Math.cos(a) * 124); g.stroke();
+    if (i % 5 === 0) g.fillText(i, 128 + Math.sin(a) * 82, 128 - Math.cos(a) * 82);
+  }
+});
+const dial = new THREE.Mesh(new THREE.CircleGeometry(0.72, 40), new THREE.MeshBasicMaterial({ map: dialTex })); dial.position.set(0.93, 2.1, 0.07); door.add(dial);
+const wedge = new THREE.Mesh(new THREE.CircleGeometry(0.7, 24, -0.4, 0.8), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.8 }));
+wedge.position.set(0.93, 2.1, 0.08); door.add(wedge);
+const needle = new THREE.Group(); needle.position.set(0.93, 2.1, 0.1); door.add(needle);
+box(0.08, 0.66, 0.02, 0xffffff, 0, 0.33, 0, needle); box(0.2, 0.2, 0.03, 0xfacc15, 0, 0, 0, needle);
+
+// ---------- rules ----------
+const MISS = ['Nope.', 'It jammed.', 'Was it 36 or 26?', 'Kick it. (Do not kick it.)', 'The kid next to you got theirs first try.'];
+const G = { n: 0, hits: 0, a: 0, dir: 1, speed: 2.3, c: 0, w: 0.5, open: 0, jam: 0, time: 45 };
+function newTarget() { G.c = wrap(G.a + G.dir * rnd(1.8, 4.2)); wedge.rotation.z = G.c; }
+function newLocker() {
+  G.hits = 0; G.w = Math.max(0.2, 0.52 - G.n * 0.035); G.speed = 2.3 + G.n * 0.3;
+  wedge.geometry.dispose(); wedge.geometry = new THREE.CircleGeometry(0.7, 24, -G.w, G.w * 2);
+  doorMesh.material.color.setHex(pick([0xe11d48, 0x16a34a, 0xf59e0b, 0x7c3aed, 0x0891b2]));
+  door.rotation.y = 0; sprites.forEach(s => { s.visible = false; }); newTarget();
+}
+function start() {
+  G.n = 0; G.a = Math.PI / 2; G.dir = 1; G.open = 0; G.jam = 0; G.time = 45; newLocker();
+  K.set({ hint: 'Tap when the needle is inside the green.' }); K.play();
+}
+function tap() {
+  if (G.open > 0 || G.jam > 0) return;
+  if (Math.abs(wrap(G.a - G.c)) <= G.w) {
+    G.hits++; G.dir = -G.dir;
+    if (G.hits >= 3) {
+      G.n++; G.open = 1.2; const i = Math.random() * ITEMS.length | 0; G.item = sprites[i];
+      K.sfx.great(); K.toast(ITEMS[i][1], 1500);
+    } else { K.sfx.good(); newTarget(); }
+  } else { G.jam = 0.7; G.time -= 2; K.sfx.bad(); K.shake(0.25); K.toast(pick(MISS) + ' (-2s)'); }
+}
+K.onDown = tap; K.onKey = c => { if (c === 'Space') tap(); };
+function update(dt, t) {
+  G.time -= dt;
+  if (G.time <= 0) {
+    K.sfx.bell();
+    return K.over({ title: 'The bell rang.', score: G.n, rows: [['Lockers opened', G.n]],
+      text: G.n >= 8 ? 'Locker whisperer. People ask you to open theirs.' : G.n >= 4 ? 'Respectable. You were only late twice.' : 'You carried every book you own, all day.' });
+  }
+  if (G.open > 0) {
+    G.open -= dt; const p = 1 - G.open / 1.2;
+    door.rotation.y = -1.9 * K.smooth(0, 0.3, p); G.item.visible = p > 0.12;
+    if (G.open <= 0) newLocker();
+  } else if (G.jam > 0) { G.jam -= dt; needle.rotation.z = G.a - Math.PI / 2 + Math.sin(t * 60) * 0.08; }
+  else { G.a = wrap(G.a + G.dir * G.speed * dt); needle.rotation.z = G.a - Math.PI / 2; }
+  K.set({ main: 'Lockers opened: ' + G.n, right: Math.ceil(G.time) + 's', sub: '●'.repeat(G.hits) + '○'.repeat(3 - G.hits) });
+}
+window.__g = G;
+K.menu({ id: 'locker-combo', title: 'Locker Combo', pitch: 'Four minutes between classes. One locker that hates you.',
+  text: 'Tap when the needle is inside the green. Three in a row opens the locker. A miss jams it and costs two seconds.',
+  how: [['Tap', 'anywhere, or Space'], ['Bell', '45 seconds']], start });
+K.loop(update);
+})();
+</script>
+</body>
+</html>

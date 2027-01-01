@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Recess Kickball</title>
+<link rel="stylesheet" href="../../shared/kit.css">
+</head>
+<body>
+<script src="../../shared/three.min.js"></script>
+<script src="../../shared/kit.js"></script>
+<script>
+(() => {
+'use strict';
+// Recess Kickball: ten pitches. Tap as the ball reaches the plate. Distance is all timing.
+const K = Kit.init({ bg: 0x7dd3fc, accent: '#dc2626', camP: [0, 3.6, 8], camL: [0, 3, 7], look: [0, 1.8, -10], fovP: 66, fovL: 50 });
+const { box, rnd, pick, clamp } = K;
+
+// ---------- the field ----------
+K.floor(300, 300, '#65a30d', '#5d9a0c', 40, 40).position.set(0, -0.02, -80);
+box(4, 0.02, 22, 0xb08968, 0, 0, -8); box(1, 0.03, 1, 0xffffff, 0, 0.02, 0);
+box(140, 2.4, 0.3, 0x92400e, 0, 1.2, -55);
+box(70, 12, 10, 0xd6c7a1, 0, 6, -78); box(72, 0.6, 11, 0x7f1d1d, 0, 12.3, -78);
+for (let i = -4; i <= 4; i++) box(3, 2.2, 0.2, 0x93c5fd, i * 7, 7, -72.9);
+const pitcher = K.person(0x7c3aed, 1.35); pitcher.position.set(0, 0, -16); K.scene.add(pitcher);
+const kicker = K.person(0x3b82f6, 1); kicker.position.set(-0.8, 0, 0.5); kicker.rotation.y = Math.PI; K.scene.add(kicker);
+const fielders = [];
+for (let i = 0; i < 6; i++) { const f = K.person(null, 1); f.position.set(rnd(-28, 28), 0, rnd(-24, -50)); K.scene.add(f); fielders.push(f); }
+const ball = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), K.mat(0xdc2626)); K.scene.add(ball);
+
+// ---------- rules ----------
+const PITCHES = [{ name: 'Slow roller', speed: 10, curve: 0, bounce: 0 }, { name: 'Fastball', speed: 19, curve: 0, bounce: 0 },
+  { name: 'Bouncies', speed: 13, curve: 0, bounce: 1 }, { name: 'Curveball', speed: 14, curve: 2.4, bounce: 0 }, { name: 'Medium', speed: 14, curve: 0, bounce: 0 }];
+const G = { i: 0, total: 0, long: 0, phase: 'wind', t: 0, p: PITCHES[0], bz: -15.5, swung: false, swing: 0, fly: null };
+function nextPitch() {
+  if (G.i >= 10) {
+    K.sfx.bell();
+    return K.over({ title: 'Recess is over.', score: G.total, fmt: v => v + ' ft', rows: [['Total distance', G.total + ' ft'], ['Longest kick', G.long + ' ft']],
+      text: G.total >= 1000 ? 'Recess legend. You get picked first until June.' : G.total >= 600 ? 'Solid. Nobody groaned when you came up.' : 'The outfield moved in. All the way in.' });
+  }
+  G.p = G.i === 0 ? PITCHES[0] : pick(PITCHES); G.p = Object.assign({}, G.p, { curve: G.p.curve * (Math.random() < 0.5 ? 1 : -1) });
+  G.phase = 'wind'; G.t = 1.1; G.bz = -15.5; G.swung = false; G.fly = null;
+  K.set({ status: G.p.name, right: 'Pitch ' + (G.i + 1) + '/10' });
+}
+function result(text, feet) {
+  G.total += feet; G.long = Math.max(G.long, feet); G.phase = 'rest'; G.t = 1.4; G.i++;
+  K.toast(text, 1300); K.set({ status: '' });
+}
+function start() { G.i = 0; G.total = 0; G.long = 0; K.set({ hint: 'Tap to kick as the ball reaches the plate.' }); nextPitch(); K.play(); }
+function tap() {
+  if (G.phase !== 'roll' || G.swung) return;
+  G.swung = true; G.swing = 0.25;
+  const dz = G.bz;
+  if (Math.abs(dz) > 1.6) return K.toast(dz < 0 ? 'Way too early.' : 'Way too late.', 900);
+  const power = Math.pow(1 - Math.abs(dz) / 1.6, 1.4), feet = Math.round(15 + power * 165 * rnd(0.93, 1.05));
+  const ang = clamp(-dz * 0.55 + rnd(-0.08, 0.08), -0.9, 0.9), D = feet * 0.42;
+  G.fly = { u: 0, dur: 0.8 + power * 1.1, h: 2 + power * 14, ax: ball.position.x, az: G.bz, bx: Math.sin(ang) * D, bz: -Math.cos(ang) * D, feet, foul: Math.abs(ang) > 0.62 };
+  G.phase = 'fly'; K.sfx.pop(); if (power > 0.8) K.shake(0.25);
+}
+K.onDown = tap; K.onKey = c => { if (c === 'Space') tap(); };
+function update(dt, t) {
+  const p = G.p;
+  if (G.swing > 0) G.swing -= dt;
+  kicker.userData.legs[1].rotation.x = G.swing > 0 ? -1.7 * (G.swing / 0.25) : 0;
+  pitcher.userData.arms[1].rotation.x = G.phase === 'wind' ? -2.6 * (1 - G.t / 1.1) : 0;
+  if (G.phase === 'wind') {
+    G.t -= dt; ball.position.set(0.6, 1.3, -15.5);
+    if (G.t <= 0) { G.phase = 'roll'; K.set({ status: '' }); }
+  } else if (G.phase === 'roll') {
+    G.bz += p.speed * dt; const u = (G.bz + 15.5) / 15.5;
+    ball.position.set(p.curve * Math.sin(clamp(u, 0, 1) * Math.PI), 0.45 + p.bounce * Math.abs(Math.sin(u * Math.PI * 4)) * 0.9, G.bz); ball.rotation.x += dt * p.speed;
+    if (G.bz > 3) { K.sfx.bad(); result(G.swung ? 'Whiff.' : 'You just watched it go by.', 0); }
+  } else if (G.phase === 'fly') {
+    const f = G.fly; f.u += dt / f.dur; const u = Math.min(1, f.u);
+    ball.position.set(f.ax + (f.bx - f.ax) * u, 0.45 + f.h * Math.sin(Math.PI * u), f.az + (f.bz - f.az) * u);
+    if (f.u >= 1) {
+      if (f.foul) { K.sfx.bad(); result('FOUL BALL. Counts for nothing.', 0); }
+      else if (f.bz < -70 && Math.abs(f.bx) < 36) { ball.position.y = 13; K.sfx.great(); result('ON THE ROOF! Nobody is getting that back. ' + f.feet + ' ft', f.feet); }
+      else if (f.bz < -55) { K.sfx.great(); result('OVER THE FENCE! ' + f.feet + ' ft', f.feet); }
+      else { K.sfx.good(); result((f.feet < 40 ? 'Dribbler. ' : '') + f.feet + ' ft', f.feet); }
+    }
+  } else { G.t -= dt; if (G.t <= 0) nextPitch(); }
+  fielders.forEach((f, i) => { f.position.y = Math.abs(Math.sin(t * 3 + i)) * 0.12; });
+  K.set({ main: 'Total: ' + G.total + ' ft' });
+}
+window.__g = G;
+K.menu({ id: 'kickball', title: 'Recess Kickball', pitch: 'Ten pitches. One fence. One roof that eats kickballs.',
+  text: 'Tap as the ball reaches the plate. Dead-on timing sends it over the fence. Early or late and it dribbles, or goes foul.',
+  how: [['Kick', 'tap anywhere, or Space']], start });
+K.loop(update);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Middle School Arcade</title>
+<meta name="description" content="Middle School Arcade is a collection of ten small 3D browser comedy games about surviving middle school. Pick a game from the notebook-style menu and it plays on the same page: hallway runs, a substitute teacher, locker combinations, lunch trays, kickball, band practice, fire drills, picture day, the mile and the school dance. Also a minigame collection, school game pack, arcade hub.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&display=swap" rel="stylesheet">
+<style>
+:root{ /* layout: a composition-book cover strip, then index cards on ruled paper */
+  --paper:#fbf7ec; --ink:#1f2937; --rule:#c9dcf0; --margin:#ef6b6b; --pen:#1d4ed8; --hi:#fde047;
+  --display:"Permanent Marker","Marker Felt","Chalkboard SE","Comic Sans MS",cursive; --body:system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light}
+html,body{height:100%;margin:0}
+body{font-family:var(--body);color:var(--ink);background:var(--paper)}
+a{color:var(--pen)}
+:focus-visible{outline:3px solid var(--pen);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.cover{background:radial-gradient(#fff 1px,transparent 1.6px) 0 0/9px 11px,#111;padding:22px 16px}
+.cover .tag{max-width:560px;margin:0 auto;background:#fff;border:3px solid #111;outline:2px solid #fff;padding:12px 18px 14px;text-align:center}
+.cover h1{font-family:var(--display);font-weight:400;font-size:clamp(28px,7vw,44px);line-height:1.05;margin:0;text-wrap:balance}
+.cover p{margin:6px 0 0;font-size:15px}
+.cover .fill{display:flex;gap:14px;justify-content:center;margin-top:10px;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.cover .fill span{border-bottom:1.5px solid #111;padding:0 18px 1px 0}
+</style>
+<header class="cover">
+  <div class="tag">
+    <h1>Middle School Arcade</h1>
+    <p>Ten small games about the longest three years of your life.</p>
+    <div class="fill"><span>Name: you</span><span>Grade: 6</span><span>Period: all of them</span></div>
+  </div>
+</header>
+
+<style>
+main{background:linear-gradient(90deg,transparent 39px,var(--margin) 39px,var(--margin) 41px,transparent 41px),repeating-linear-gradient(var(--paper) 0 31px,var(--rule) 31px 32px);padding:26px 16px 34px 56px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:20px;max-width:1080px;margin:0 auto}
+.card{position:relative;display:flex;flex-direction:column;gap:6px;background:#fff;border:1px solid #d6d3d1;border-top:14px solid #fecaca;box-shadow:2px 3px 0 #0002;padding:12px 14px 14px;text-decoration:none;color:var(--ink);transition:transform .12s}
+.card:nth-child(odd){transform:rotate(-.6deg)} .card:nth-child(even){transform:rotate(.5deg)}
+.card:hover,.card:focus-visible{transform:rotate(0) translateY(-3px)}
+.card .st{font-size:34px;line-height:1}
+.card h2{font-family:var(--display);font-weight:400;font-size:21px;margin:0;color:var(--pen)}
+.card p{margin:0;font-size:14px;line-height:1.4;flex:1}
+.card .meta{display:flex;justify-content:space-between;gap:8px;font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+.card .meta b{background:var(--hi);padding:1px 5px;font-weight:700}
+.card .best{font-variant-numeric:tabular-nums;opacity:.75}
+@media (max-width:480px){main{padding-left:50px}}
+</style>
+<main>
+  <div class="grid" id="grid">
+    <a class="card" href="#tardy" data-game="tardy"><span class="st">🎒</span><h2>Tardy</h2><p>Get a sixth grader and a couch-sized backpack to class before the bell.</p><span class="meta"><b>Run and steer</b><span class="best"></span></span></a>
+    <a class="card" href="#sub-day" data-game="sub-day"><span class="st">🍎</span><h2>Sub Day</h2><p>Wind the class up while the substitute writes. Everyone sits before she turns.</p><span class="meta"><b>Hold and release</b><span class="best"></span></span></a>
+    <a class="card" href="#locker-combo" data-game="locker-combo"><span class="st">🔒</span><h2>Locker Combo</h2><p>Forty-five seconds, one dial, and a locker that has never once opened first try.</p><span class="meta"><b>Timing</b><span class="best"></span></span></a>
+    <a class="card" href="#lunch-stack" data-game="lunch-stack"><span class="st">🍕</span><h2>Lunch Stack</h2><p>The lunch lady keeps serving rectangles. Stack them as high as the tray allows.</p><span class="meta"><b>Stacking</b><span class="best"></span></span></a>
+    <a class="card" href="#kickball" data-game="kickball"><span class="st">🔴</span><h2>Recess Kickball</h2><p>Ten pitches, one fence, and a roof that has eaten every ball since 1998.</p><span class="meta"><b>One tap</b><span class="best"></span></span></a>
+    <a class="card" href="#hot-cross-buns" data-game="hot-cross-buns"><span class="st">🎵</span><h2>Hot Cross Buns</h2><p>Sixth grade band knows one song. Play it three times without a squeak.</p><span class="meta"><b>Rhythm</b><span class="best"></span></span></a>
+    <a class="card" href="#fire-drill" data-game="fire-drill"><span class="st">🚨</span><h2>Fire Drill</h2><p>You are line leader. Collect twenty classmates without crossing your own line.</p><span class="meta"><b>Swipe to turn</b><span class="best"></span></span></a>
+    <a class="card" href="#picture-day" data-game="picture-day"><span class="st">📸</span><h2>Picture Day</h2><p>Fix your hair, your collar and the fly on your nose before the flash.</p><span class="meta"><b>Tap to fix</b><span class="best"></span></span></a>
+    <a class="card" href="#the-mile" data-game="the-mile"><span class="st">👟</span><h2>The Mile</h2><p>Left, right, left, right. Pace yourself or cramp in front of the whole grade.</p><span class="meta"><b>Alternate taps</b><span class="best"></span></span></a>
+    <a class="card" href="#school-dance" data-game="school-dance"><span class="st">🪩</span><h2>School Dance</h2><p>Copy the cool kid's routine. It gets longer. Your dignity does not.</p><span class="meta"><b>Memory</b><span class="best"></span></span></a>
+  </div>
+</main>
+
+<style>
+footer{background:#111;color:#f5f5f4;padding:18px 16px;text-align:center;font-size:14px;line-height:1.6}
+footer a.coffee{display:inline-block;margin-top:8px;background:var(--hi);color:#111;font-weight:800;text-decoration:none;padding:9px 16px;border-radius:8px}
+footer small{display:block;opacity:.7;margin-top:8px}
+</style>
+<footer>
+  Created by Joseph C. McGinty Jr.<br>
+  <a class="coffee" href="https://buymeacoffee.com/jcinc">Buy me a coffee</a>
+  <small>&copy; 2026 ResilientMind AI LLC. Open source under the MIT License.</small>
+</footer>
+
+<style>
+#player{position:fixed;inset:0;background:#111;display:none;flex-direction:column}
+#player.on{display:flex}
+#bar{display:flex;align-items:center;gap:12px;padding:6px 10px;background:#111;color:#fff}
+#close{background:var(--hi);color:#111;border:0;border-radius:8px;font-weight:800;font-size:14px;padding:8px 12px}
+#now{font-family:var(--display);font-size:18px}
+#frame{flex:1;width:100%;border:0;background:#111}
+</style>
+<div id="player">
+  <div id="bar"><button id="close" type="button">&larr; All games</button><span id="now"></span></div>
+  <iframe id="frame" title="Game" allow="autoplay; fullscreen"></iframe>
+</div>
+
+<script>
+(() => {
+'use strict';
+// Each card's data-game is a folder under games/. The hash picks the open game, so a game can be bookmarked.
+const cards = {}, UNIT = { kickball: ' ft', 'hot-cross-buns': '%', 'the-mile': ' s' };
+document.querySelectorAll('.card').forEach(c => { cards[c.dataset.game] = c; });
+const player = document.getElementById('player'), frame = document.getElementById('frame'), now = document.getElementById('now');
+let open = null;
+function bests() {
+  for (const id in cards) {
+    let v = null; try { v = localStorage.getItem('msa.' + id); } catch (e) {}
+    cards[id].querySelector('.best').textContent = v == null ? '' : 'Best ' + v + (UNIT[id] || '');
+  }
+}
+function route() {
+  const id = location.hash.slice(1);
+  if (cards[id]) {
+    if (open !== id) { open = id; now.textContent = cards[id].querySelector('h2').textContent; frame.src = 'games/' + id + '/index.html'; }
+    player.classList.add('on');
+  } else if (open) { open = null; player.classList.remove('on'); frame.src = 'about:blank'; bests(); }
+}
+frame.addEventListener('load', () => { if (open) frame.focus(); });
+document.getElementById('close').addEventListener('click', () => { location.hash = ''; route(); });
+addEventListener('hashchange', route);
+bests(); route();
+})();
+</script>
+</body>
+</html>

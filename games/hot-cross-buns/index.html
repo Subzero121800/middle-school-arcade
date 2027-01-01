@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Hot Cross Buns</title>
+<link rel="stylesheet" href="../../shared/kit.css">
+</head>
+<body>
+<script src="../../shared/three.min.js"></script>
+<script src="../../shared/kit.js"></script>
+<script>
+(() => {
+'use strict';
+// Hot Cross Buns: the only song the band knows. Three notes, three lanes, three tempos.
+const K = Kit.init({ bg: 0x1e293b, accent: '#7c3aed', camP: [0, 8.5, 9.5], camL: [0, 7, 9], look: [0, 0, -5], fovP: 66, fovL: 52 });
+const { box, rnd, pick } = K;
+const LX = [-2, 0, 2], COL = [0x22c55e, 0xfacc15, 0xef4444], FREQ = [392, 440, 494], HITZ = 3, SPEED = 11, WIN = 0.17;
+
+// ---------- the stage ----------
+box(6.6, 0.1, 44, 0x0f172a, 0, -0.05, -16);
+[-1, 1].forEach(x => box(0.06, 0.02, 44, 0x475569, x, 0.01, -16));
+box(6.6, 0.04, 0.25, 0xffffff, 0, 0.02, HITZ);
+const pads = LX.map((x, i) => box(1.7, 0.08, 1.1, COL[i], x, 0.04, HITZ));
+const teacher = K.person(0x111827, 3.2); teacher.position.set(0, 0, -21); K.scene.add(teacher);
+
+// ---------- the chart: B A G, B A G, GGGG AAAA, B A G ----------
+const SONG = [[2, 1], [1, 1], [0, 2], [2, 1], [1, 1], [0, 2], [0, 0.5], [0, 0.5], [0, 0.5], [0, 0.5], [1, 0.5], [1, 0.5], [1, 0.5], [1, 0.5], [2, 1], [1, 1], [0, 2]];
+const PASS = [[84, 'Nice and slow.'], [108, 'A little faster.'], [132, 'Concert tempo!']];
+let notes = [], passAt = [];
+const pool = [];
+for (let i = 0; i < SONG.length * 3; i++) { const m = box(1.3, 0.3, 0.7, 0xffffff, 0, 0.2, 0); m.visible = false; pool.push(m); }
+const G = { t: 0, hits: 0, perfect: 0, squeaks: 0, missed: 0, wince: 0, flash: [0, 0, 0], pass: 0 };
+const SQUEAK = ['SQUEAK', 'That note does not exist.', 'The band teacher closes her eyes.', 'A dog outside starts barking.'];
+function start() {
+  notes = []; passAt = []; let t = 2.6;
+  PASS.forEach(([bpm]) => { const b = 60 / bpm; passAt.push(t - 1.6); SONG.forEach(([lane, len]) => { notes.push({ t, lane, hit: false, miss: false }); t += len * b; }); t += 2 * b; });
+  notes.forEach((n, i) => { n.m = pool[i]; n.m.material.color.setHex(COL[n.lane]); n.m.position.x = LX[n.lane]; });
+  Object.assign(G, { t: 0, hits: 0, perfect: 0, squeaks: 0, missed: 0, wince: 0, pass: 0 });
+  K.set({ hint: 'Tap the left, middle or right lane as each note reaches the white line.' }); K.play();
+}
+function press(lane) {
+  G.flash[lane] = 0.15;
+  let best = null;
+  for (const n of notes) if (!n.hit && !n.miss && n.lane === lane && (!best || Math.abs(n.t - G.t) < Math.abs(best.t - G.t))) best = n;
+  if (best && Math.abs(best.t - G.t) <= WIN) {
+    best.hit = true; G.hits++; if (Math.abs(best.t - G.t) < 0.075) G.perfect++;
+    K.beep(FREQ[lane], 0.34, 'triangle', 0.16);
+  } else { G.squeaks++; G.wince = 0.6; K.beep(rnd(1500, 2300), 0.2, 'sawtooth', 0.06, rnd(-700, 700)); K.toast(pick(SQUEAK), 900); }
+}
+K.onDown = x => press(x < 1 / 3 ? 0 : x < 2 / 3 ? 1 : 2);
+const KEYS = { ArrowLeft: 0, KeyA: 0, KeyJ: 0, ArrowDown: 1, ArrowUp: 1, KeyS: 1, KeyK: 1, ArrowRight: 2, KeyD: 2, KeyL: 2 };
+K.onKey = c => { if (KEYS[c] != null) press(KEYS[c]); };
+function update(dt, t) {
+  G.t += dt;
+  if (G.pass < 3 && G.t >= passAt[G.pass]) { K.set({ status: PASS[G.pass][1] }); G.pass++; }
+  for (const n of notes) {
+    if (!n.hit && !n.miss && n.t < G.t - WIN) { n.miss = true; G.missed++; G.wince = 0.6; }
+    const z = HITZ - (n.t - G.t) * SPEED;
+    n.m.visible = !n.hit && z > -38 && z < HITZ + 4; n.m.position.z = z;
+  }
+  pads.forEach((p, i) => { G.flash[i] = Math.max(0, G.flash[i] - dt); p.material.emissive.setScalar(G.flash[i] > 0 ? 0.7 : 0); });
+  G.wince = Math.max(0, G.wince - dt);
+  const a = teacher.userData.arms, w = G.wince > 0 ? 0 : 1;
+  a[0].rotation.z = -w * (1.4 + Math.sin(G.t * 6) * 0.7); a[1].rotation.z = w * (1.4 + Math.sin(G.t * 6) * 0.7);
+  teacher.rotation.z = G.wince > 0 ? 0.12 : 0;
+  const done = G.hits + G.missed, pct = done ? Math.round(G.hits / done * 100) : 100;
+  K.set({ main: 'Notes hit: ' + G.hits + ' / ' + notes.length, right: pct + '%' });
+  if (G.t > notes[notes.length - 1].t + 1.6) {
+    const score = Math.max(0, Math.round(G.hits / notes.length * 100) - G.squeaks);
+    K.sfx.bell();
+    K.over({ title: score >= 95 ? 'First chair.' : score >= 75 ? 'Second chair. Respectable.' : score >= 50 ? 'Third chair, near the door.' : 'The band teacher suggests the triangle.',
+      score, fmt: v => v + '%', rows: [['Notes hit', G.hits + ' / ' + notes.length], ['Perfect', G.perfect], ['Squeaks', G.squeaks], ['Grade', score + '%']],
+      text: 'The spring concert is in four months. It will also be Hot Cross Buns.' });
+  }
+}
+window.__g = { G, press, get notes() { return notes; } };
+K.menu({ id: 'hot-cross-buns', title: 'Hot Cross Buns', pitch: 'Sixth grade band knows exactly one song. This is that song.',
+  text: 'Three notes, three lanes. Play it three times, faster each time. A wrong tap is a squeak, and everyone hears a squeak.',
+  how: [['Lanes', 'tap left, middle, right'], ['Keys', 'A S D or arrow keys']], start });
+K.loop(update);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>School Dance</title>
+<link rel="stylesheet" href="../../shared/kit.css">
+</head>
+<body>
+<script src="../../shared/three.min.js"></script>
+<script src="../../shared/kit.js"></script>
+<script>
+(() => {
+'use strict';
+// School Dance: watch the cool kid's routine, then repeat it. It gets one move longer every round.
+const K = Kit.init({ bg: 0x1e1b4b, accent: '#db2777', light: 0.55, camP: [0, 4.2, 10.5], camL: [0, 3.4, 8.5], look: [0, 1.8, 0], fovP: 64, fovL: 50 });
+const { box, rnd, pick } = K;
+
+// ---------- the gym, at night, with a streamer ----------
+K.floor(30, 24, '#3b2f2f', '#2f2626', 8, 6);
+box(30, 10, 0.4, 0x312e81, 0, 5, -9);
+{ const l = K.label('FALL DANCE', '#db2777', '#fff', 1.5); l.position.set(0, 7, -8.7); K.scene.add(l); }
+box(4, 1.3, 1.2, 0x111827, 0, 0.65, -7.4);
+const dj = K.person(0xfacc15, 1.3); dj.position.set(0, 0, -8.2); K.scene.add(dj);
+{ const e = K.emoji('🎧', 1); e.position.set(0, 3.4, -8.2); K.scene.add(e); }
+const lights = [0xff2d95, 0x22d3ee, 0xfacc15].map(c => { const l = new THREE.PointLight(c, 1.3, 32); K.scene.add(l); return l; });
+const cool = K.person(0x111827, 1.25, { hair: 0xc9a227 }); cool.position.x = -1.7; K.scene.add(cool);
+box(0.5, 0.13, 0.06, 0x000000, 0, 1.76, 0.31, cool);
+const me = K.person(0x3b82f6, 1.15); me.position.x = 1.7; K.scene.add(me);
+const crowd = [];
+for (let i = 0; i < 10; i++) { const p = K.person(null, 1); p.userData.bx = -7.5 + i * 1.65 + rnd(-0.3, 0.3); p.userData.bz = rnd(-6, -3.6); p.userData.ph = rnd(0, 6); K.scene.add(p); crowd.push(p); }
+
+// ---------- moves ----------
+const MOVES = [{ n: 'The Sprinkler', label: '◀ Sprinkler', bg: '#0891b2', keys: ['ArrowLeft', 'KeyA'], f: 330 }, { n: 'The Robot', label: '▲ Robot', bg: '#7c3aed', keys: ['ArrowUp', 'KeyW'], f: 392 },
+  { n: 'The Lawnmower', label: 'Lawnmower ▶', bg: '#16a34a', keys: ['ArrowRight', 'KeyD'], f: 494 }, { n: 'The Point', label: '▼ Point', bg: '#db2777', keys: ['ArrowDown', 'KeyS'], f: 587 }];
+function pose(g, m, u, t) {
+  const a = g.userData.arms; a[0].rotation.set(0, 0, 0); a[1].rotation.set(0, 0, 0); g.rotation.y = 0; g.position.y = Math.abs(Math.sin(t * 6)) * 0.06;
+  const st = Math.floor(u * 6) % 2 ? 1 : -1;
+  if (m === 0) { a[0].rotation.z = -2.7; a[1].rotation.z = 1.5; g.rotation.y = -0.7 + Math.floor(u * 5) / 4 * 1.4; }
+  else if (m === 1) { a[0].rotation.x = -1.5 + st * 0.6; a[1].rotation.x = -1.5 - st * 0.6; g.rotation.y = st * 0.25; g.position.y = 0; }
+  else if (m === 2) { a[0].rotation.x = -1.1; a[1].rotation.x = -2.4 + Math.abs(Math.sin(u * Math.PI * 3)) * 1.9; g.rotation.y = 0.25; }
+  else if (m === 3) { a[1].rotation.z = st > 0 ? 2.5 : 0.9; a[0].rotation.z = st > 0 ? 0.3 : -0.5; g.rotation.y = st * 0.2; }
+}
+
+// ---------- rules ----------
+const CHEER = ['Nailed it.', 'Someone said "okay!"', 'A circle is forming.', 'The chaperones are nodding.', 'The DJ pointed at you.'];
+const G = { seq: [], phase: 'show', i: 0, t: 0, strikes: 0, best: 0, coolM: -1, coolU: 0, meM: -1, meU: 0 };
+const dur = () => Math.max(0.38, 0.66 - G.seq.length * 0.025);
+const rm = () => Math.random() * 4 | 0;
+function beginShow() { G.phase = 'show'; G.i = 0; G.t = 0.7; K.set({ status: 'WATCH', statusColor: '#fde047' }); }
+function start() { Object.assign(G, { seq: [rm(), rm()], strikes: 0, best: 0, coolM: -1, meM: -1 }); K.set({ hint: 'Watch the cool kid. Then repeat the moves in order.' }); beginShow(); K.play(); }
+function press(m) {
+  if (G.phase !== 'wait') return;
+  G.meM = m; G.meU = 0; K.beep(MOVES[m].f, 0.25, 'triangle', 0.14);
+  if (m === G.seq[G.i]) {
+    G.i++;
+    if (G.i >= G.seq.length) { G.best = Math.max(G.best, G.seq.length); K.sfx.great(); K.toast(pick(CHEER), 900); G.seq.push(rm()); G.phase = 'cheer'; G.t = 0.9; }
+  } else {
+    G.strikes++; K.sfx.bad(); K.shake(0.3); K.toast('You did ' + MOVES[m].n + '. Nobody was doing ' + MOVES[m].n + '.', 1500);
+    G.phase = G.strikes >= 3 ? 'done' : 'cheer'; G.t = 1.5;
+  }
+}
+K.buttons(MOVES, press);
+function update(dt) {
+  if (G.phase === 'show') {
+    G.t -= dt;
+    if (G.t <= 0) {
+      if (G.i < G.seq.length) { G.coolM = G.seq[G.i]; G.coolU = 0; K.beep(MOVES[G.coolM].f, 0.25, 'triangle', 0.14); G.i++; G.t = dur() + 0.12; }
+      else { G.phase = 'wait'; G.i = 0; K.set({ statusColor: '#86efac' }); }
+    }
+  } else if (G.phase === 'cheer') { G.t -= dt; if (G.t <= 0) beginShow(); }
+  else if (G.phase === 'done') {
+    G.t -= dt;
+    if (G.t <= 0) K.over({ title: 'You are now standing by the snack table.', score: G.best, rows: [['Longest routine', G.best + ' moves']],
+      text: G.best >= 8 ? 'People made a circle. You were in the middle of it.' : G.best >= 5 ? 'Someone filmed it. In a good way.' : 'Someone filmed it.' });
+  }
+  if (G.phase === 'wait') K.set({ status: 'YOUR TURN ' + G.i + '/' + G.seq.length });
+  K.set({ main: 'Routine: ' + G.seq.length + ' moves', sub: '♥'.repeat(3 - G.strikes) + '♡'.repeat(G.strikes) });
+}
+function animate(dt, t) {
+  if (G.coolM >= 0) { G.coolU += dt / dur(); if (G.coolU >= 1) G.coolM = -1; }
+  if (G.meM >= 0) { G.meU += dt / 0.45; if (G.meU >= 1) G.meM = -1; }
+  pose(cool, G.coolM, G.coolU, t); pose(me, G.meM, G.meU, t + 1);
+  crowd.forEach(p => { const u = p.userData; p.position.set(u.bx, Math.abs(Math.sin(t * (5 + G.best * 0.3) + u.ph)) * (0.1 + G.best * 0.03), u.bz + Math.min(G.best, 10) * 0.22); });
+  lights.forEach((l, i) => l.position.set(Math.sin(t * 0.9 + i * 2.1) * 8, 7, Math.cos(t * 0.7 + i * 2.1) * 5 - 1));
+  dj.position.y = Math.abs(Math.sin(t * 6)) * 0.1;
+}
+window.__g = { G, press };
+K.menu({ id: 'school-dance', title: 'School Dance', pitch: 'The cool kid is doing a routine. You have decided to join in.',
+  text: 'Watch the moves, then repeat them in order. Every round adds one. Three wrong moves and you retire to the snack table.',
+  how: [['Moves', 'the four buttons'], ['Keys', 'arrow keys or W A S D']], start });
+K.loop(update, animate);
+})();
+</script>
+</body>
+</html>

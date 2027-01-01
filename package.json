@@ -1,0 +1,76 @@
+{
+  "name": "middle-school-arcade",
+  "version": "0.1.0",
+  "description": "Middle School Arcade: ten small 3D comedy games about surviving middle school.",
+  "private": true,
+  "author": "Joseph C. McGinty Jr.",
+  "license": "MIT",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/",
+    "build:web": "node scripts/build-web.mjs",
+    "dist:mac": "electron-builder --mac --arm64 --x64",
+    "dist:win": "electron-builder --win --x64",
+    "dist": "npm run build:web && npm run dist:mac && npm run dist:win"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0",
+    "playwright-core": "^1.49.0"
+  },
+  "build": {
+    "appId": "com.resilientmindai.middleschoolarcade",
+    "productName": "Middle School Arcade",
+    "files": [
+      "index.html",
+      "main.js",
+      "shared/**/*",
+      "games/**/index.html",
+      "LICENSE",
+      "THIRD-PARTY-NOTICES.md"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.games",
+      "icon": "build/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.png"
+    },
+    "artifactName": "Middle-School-Arcade-${version}-${os}-${arch}.${ext}",
+    "nsis": {
+      "artifactName": "Middle-School-Arcade-${version}-windows-setup.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "portable": {
+      "artifactName": "Middle-School-Arcade-${version}-windows-portable.${ext}"
+    },
+    "dmg": {
+      "artifactName": "Middle-School-Arcade-${version}-mac-${arch}.${ext}"
+    }
+  },
+  "homepage": "https://github.com/Subzero121800/middle-school-arcade",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Subzero121800/middle-school-arcade.git"
+  },
+  "funding": {
+    "type": "buymeacoffee",
+    "url": "https://buymeacoffee.com/jcinc"
+  }
+}

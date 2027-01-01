@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Fire Drill</title>
+<link rel="stylesheet" href="../../shared/kit.css">
+</head>
+<body>
+<script src="../../shared/three.min.js"></script>
+<script src="../../shared/kit.js"></script>
+<script>
+(() => {
+'use strict';
+// Fire Drill: you are the line leader. Collect the class, single file, and never cross your own line.
+const W = 11, H = 15, CS = 1.4, GOAL = 20;
+const K = Kit.init({ bg: 0x475569, accent: '#dc2626', camP: [0, 27, 5], camL: [0, 24, 8], look: [0, 0, -2.4], fovP: 68, fovL: 52 });
+const { box, rnd, pick } = K;
+const wx = c => (c - (W - 1) / 2) * CS, wz = r => (r - (H - 1) / 2) * CS;
+
+// ---------- the gym ----------
+K.floor(W * CS, H * CS, '#e7e5e4', '#d6d3d1', W / 2, H / 2);
+[-1, 1].forEach(s => { box(W * CS + 0.8, 1.6, 0.4, 0x1e3a8a, 0, 0.8, s * (H * CS / 2 + 0.2)); box(0.4, 1.6, H * CS + 0.8, 0x1e3a8a, s * (W * CS / 2 + 0.2), 0.8, 0); });
+{ const l = K.label('EXIT', '#166534', '#fff', 1.3); l.position.set(0, 2.4, -(H * CS / 2 + 0.3)); K.scene.add(l); }
+const pool = [];
+function body(i) {
+  if (!pool[i]) { pool[i] = K.person(i === 0 ? 0xf97316 : null, i === 0 ? 1 : 0.88); K.scene.add(pool[i]); }
+  return pool[i];
+}
+const stray = K.person(0xfacc15, 0.88); K.scene.add(stray);
+const mark = K.emoji('🙋', 1.2); K.scene.add(mark);
+
+// ---------- rules ----------
+const FOUND = ['Found one in the bathroom.', 'She was still doing the worksheet.', 'He was asleep.', 'Went back for a phone.', 'Hiding from the drill.', 'Thought it was real. Was halfway home.', 'Was in the wrong line.'];
+let cells = [], queue = [], dir = { x: 0, y: -1 }, pickup = { x: 0, y: 0 };
+const G = { stepT: 0, time: 0, found: 0, dead: 0 };
+function place() {
+  for (let n = 0; n < 500; n++) {
+    const x = Math.random() * W | 0, y = Math.random() * H | 0;
+    if (!cells.some(c => c.x === x && c.y === y)) { pickup = { x, y }; break; }
+  }
+  stray.position.set(wx(pickup.x), 0, wz(pickup.y)); mark.position.set(wx(pickup.x), 2.4, wz(pickup.y));
+}
+function start() {
+  cells = [10, 11, 12].map(y => ({ x: 5, y, px: 5, py: y })); queue = []; dir = { x: 0, y: -1 };
+  Object.assign(G, { stepT: 0, time: 0, found: 0, dead: 0 });
+  pool.forEach(p => { p.visible = false; }); place();
+  K.set({ hint: 'Swipe or use arrow keys to turn. Do not cross your own line.' }); K.play();
+}
+K.onSwipe = d => {
+  const v = { L: [-1, 0], R: [1, 0], U: [0, -1], D: [0, 1] }[d], l = queue.length ? queue[queue.length - 1] : dir;
+  if ((v[0] === -l.x && v[1] === -l.y) || (v[0] === l.x && v[1] === l.y) || queue.length >= 2) return;
+  queue.push({ x: v[0], y: v[1] });
+};
+function crash(why) { G.dead = 1.1; K.sfx.bad(); K.shake(0.5); K.toast(why); }
+function step() {
+  if (queue.length) dir = queue.shift();
+  const h = cells[0], nx = h.x + dir.x, ny = h.y + dir.y, grow = nx === pickup.x && ny === pickup.y;
+  if (nx < 0 || ny < 0 || nx >= W || ny >= H) return crash('You led the class into a wall.');
+  if (cells.some((c, i) => c.x === nx && c.y === ny && (grow || i < cells.length - 1))) return crash('You walked through your own line.');
+  const tail = cells[cells.length - 1], old = { x: tail.x, y: tail.y };
+  for (let i = cells.length - 1; i > 0; i--) { const c = cells[i]; c.px = c.x; c.py = c.y; c.x = cells[i - 1].x; c.y = cells[i - 1].y; }
+  h.px = h.x; h.py = h.y; h.x = nx; h.y = ny;
+  if (grow) {
+    cells.push({ x: old.x, y: old.y, px: old.x, py: old.y }); G.found++; K.sfx.good(); K.toast(pick(FOUND), 1100);
+    if (G.found >= GOAL) { G.dead = 0.8; G.won = true; return; }
+    place();
+  }
+}
+function update(dt, t) {
+  if (G.dead > 0) {
+    G.dead -= dt;
+    if (G.dead <= 0) {
+      const won = G.won; G.won = false;
+      K.over({ title: won ? 'Whole class accounted for.' : 'The line has collapsed.', score: G.found, rows: [['Classmates found', G.found + ' / ' + GOAL], ['Time', G.time.toFixed(1) + ' s']],
+        text: won ? 'Fastest drill in school history. The principal shook your hand.' : G.found >= 10 ? 'Half the class made it. The other half is "around."' : 'The fire marshal has notes.' });
+    }
+    return;
+  }
+  G.time += dt; G.stepT += dt;
+  const iv = Math.max(0.12, 0.27 - cells.length * 0.006);
+  if (G.stepT >= iv) { G.stepT -= iv; step(); if (G.dead > 0) return; }
+  const f = Math.min(1, G.stepT / iv);
+  cells.forEach((c, i) => {
+    const b = body(i); b.visible = true;
+    b.position.set(wx(c.px + (c.x - c.px) * f), 0, wz(c.py + (c.y - c.py) * f));
+    if (c.x !== c.px || c.y !== c.py) b.rotation.y = Math.atan2(c.x - c.px, c.y - c.py);
+    K.run(b, t * 12 + i, 0.5);
+  });
+  mark.position.y = 2.4 + Math.sin(t * 5) * 0.15; stray.rotation.y = t * 2;
+  K.set({ main: 'Found: ' + G.found + ' / ' + GOAL, right: G.time.toFixed(0) + 's' });
+}
+window.__g = { G, get cells() { return cells; }, get pickup() { return pickup; } };
+K.menu({ id: 'fire-drill', title: 'Fire Drill', pitch: 'You are line leader. The class is everywhere except in line.',
+  text: 'Walk the gym and collect ' + GOAL + ' stray classmates. Each one joins the back of the line. Hit a wall or your own line and the drill is over.',
+  how: [['Turn', 'swipe, or arrow keys']], start });
+K.loop(update);
+})();
+</script>
+</body>
+</html>

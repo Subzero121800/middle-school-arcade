@@ -1,0 +1,39 @@
+/* Shared look for every Kit game: HUD, cards and buttons. */
+:root{--ink:#1c1917;--paper:#fffdf5;--accent:#e11d48;--gold:#facc15}
+html,body{margin:0;height:100%;overflow:hidden;background:#111;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{display:block;position:fixed;inset:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#k-hud{position:fixed;inset:0;pointer-events:none;display:none}
+#k-top{position:absolute;left:10px;top:10px;right:172px;max-width:380px;background:var(--paper);border:3px solid var(--ink);border-radius:12px;padding:6px 10px;box-shadow:3px 3px 0 var(--ink)}
+#k-title{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.7}
+#k-main{font-weight:800;font-size:16px}
+#k-right{position:absolute;right:10px;top:10px;background:var(--ink);color:var(--gold);font:800 20px ui-monospace,monospace;padding:7px 12px;border-radius:12px}
+#k-right:empty{display:none}
+#k-sub{position:absolute;right:12px;top:58px;font-size:18px;font-weight:900;letter-spacing:1px;color:#fff;text-shadow:0 1px 3px #000}
+#k-status{position:absolute;left:0;right:0;top:100px;text-align:center;font-weight:900;font-size:26px;color:#fff;text-shadow:0 2px 0 var(--ink),0 0 10px #000}
+#k-toast{position:absolute;left:12px;right:12px;top:150px;text-align:center;font-weight:800;font-size:18px;color:#fff;text-shadow:0 2px 0 var(--ink),0 0 8px #000;opacity:0;transition:opacity .25s}
+#k-bottom{position:absolute;left:10px;right:10px;bottom:14px;max-width:480px;margin:auto}
+#k-hint{text-align:center;font-size:13px;font-weight:700;color:#fff;text-shadow:0 1px 3px #000;margin-bottom:6px}
+#k-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+#k-btns:empty{display:none}
+#k-btns button{pointer-events:auto;padding:14px 6px;font-size:16px;font-weight:900;color:#fff;border:3px solid #fff;border-radius:14px;touch-action:none}
+#k-barw{display:none}
+#k-barl{font-size:11px;font-weight:800;letter-spacing:.12em;color:#fff;text-shadow:0 1px 2px #000}
+#k-bar{height:16px;background:#0007;border:2px solid #fff;border-radius:10px;overflow:hidden}
+#k-barf{display:block;height:100%;width:0;background:var(--accent)}
+#k-flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .5s}
+
+#k-ov{position:fixed;inset:0;background:#1c1917cc;display:flex;align-items:center;justify-content:center;padding:16px}
+#k-card{background:var(--paper);border:4px solid var(--ink);border-radius:16px;box-shadow:6px 6px 0 var(--gold);padding:18px 20px;max-width:440px;width:100%;max-height:92%;overflow:auto;box-sizing:border-box}
+#k-card h1{margin:0 0 4px;font-size:32px;letter-spacing:-.02em}
+#k-card h2{margin:0 0 8px;font-size:22px}
+#k-card p{margin:8px 0;line-height:1.4}
+#k-card table{width:100%;border-collapse:collapse;font:14px ui-monospace,monospace;margin:8px 0}
+#k-card td{padding:3px 0;border-bottom:1px dashed #0003}
+#k-card td:last-child{text-align:right;font-weight:800}
+#k-card small{opacity:.7}
+#k-card img{display:block;width:62%;margin:10px auto;border:9px solid #fff;border-bottom-width:30px;box-shadow:0 3px 10px #0006;transform:rotate(-2deg)}
+#k-go{margin-top:10px;width:100%;padding:14px;font-size:18px;font-weight:900;color:#fff;background:var(--accent);border:3px solid var(--ink);border-radius:12px;box-shadow:3px 3px 0 var(--ink)}
+#k-go:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#k-back{display:block;text-align:center;margin-top:12px;font-size:14px;color:var(--ink)}

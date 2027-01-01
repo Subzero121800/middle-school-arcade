@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Picture Day</title>
+<link rel="stylesheet" href="../../shared/kit.css">
+</head>
+<body>
+<script src="../../shared/three.min.js"></script>
+<script src="../../shared/kit.js"></script>
+<script>
+(() => {
+'use strict';
+// Picture Day: fix everything wrong with your face before the flash. They print the worst one.
+const K = Kit.init({ snapshot: true, bg: 0x1e3a8a, accent: '#0891b2', camP: [0, 2.75, 6.6], camL: [0, 2.75, 5], look: [0, 2.7, 0], fovP: 58, fovL: 48 });
+const { box, rnd } = K;
+const SKIN = 0xf2c9a1, HAIRC = 0x6b4423, ball = (r, c, x, y, z, p) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 16), K.mat(c)); m.position.set(x, y, z); (p || K.scene).add(m); return m; };
+
+// ---------- the backdrop and the kid ----------
+{
+  const t = K.canvasTex(256, 256, g => {
+    const gr = g.createRadialGradient(128, 110, 20, 128, 128, 190); gr.addColorStop(0, '#7dd3fc'); gr.addColorStop(1, '#1e3a8a'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = '#ffffff33'; g.lineWidth = 3; for (let i = -6; i < 12; i++) { g.beginPath(); g.moveTo(i * 40, 0); g.lineTo(i * 40 + 160, 256); g.stroke(); }
+  });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(22, 16), new THREE.MeshBasicMaterial({ map: t })); m.position.set(0, 3, -3); K.scene.add(m);
+}
+const kid = new THREE.Group(); K.scene.add(kid);
+box(2.8, 1.5, 1.1, 0x16a34a, 0, 0.75, 0, kid); box(0.5, 0.5, 0.5, SKIN, 0, 1.6, 0, kid);
+ball(1, SKIN, 0, 2.7, 0, kid).scale.set(1, 1.08, 0.95);
+box(2.02, 0.6, 1.9, HAIRC, 0, 3.55, -0.05, kid); box(2.02, 0.28, 0.3, HAIRC, 0, 3.32, 0.78, kid); box(0.2, 1.1, 1.5, HAIRC, -1, 3.0, -0.25, kid); box(0.2, 1.1, 1.5, HAIRC, 1, 3.0, -0.25, kid);
+[-1, 1].forEach(s => { ball(0.19, 0xffffff, s * 0.36, 2.85, 0.84, kid); ball(0.09, 0x111111, s * 0.36, 2.85, 1.0, kid); });
+ball(0.12, 0xe0b48c, 0, 2.55, 0.98, kid);
+box(0.7, 0.22, 0.06, 0x7f1d1d, 0, 2.2, 0.88, kid); box(0.6, 0.12, 0.04, 0xffffff, 0, 2.24, 0.92, kid);
+
+// ---------- everything that can go wrong ----------
+const P = [];
+function prob(name, obj, x, y, z) { obj.visible = false; P.push({ name, obj, pos: new THREE.Vector3(x, y, z), on: false }); return obj; }
+{ const m = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1, 8), K.mat(HAIRC)); m.position.set(0.35, 4.25, 0); m.rotation.z = -0.3; kid.add(m); prob('hair sticking up', m, 0.35, 4.25, 0); }
+{ const g = new THREE.Group(); box(0.46, 0.44, 0.14, SKIN, -0.36, 2.85, 0.98, g); box(0.46, 0.44, 0.14, SKIN, 0.36, 2.85, 0.98, g); kid.add(g); prob('eyes closed', g, 0, 2.85, 1); }
+prob('tongue out', box(0.3, 0.36, 0.08, 0xfb7185, 0, 2.02, 0.94, kid), 0, 2.02, 0.94);
+prob('spinach in teeth', box(0.17, 0.13, 0.03, 0x15803d, 0.16, 2.24, 0.95, kid), 0.16, 2.24, 0.95);
+{ const m = box(0.5, 0.65, 0.1, 0xffffff, 0.7, 1.78, 0.5, kid); m.rotation.z = -0.5; prob('collar flipped up', m, 0.7, 1.78, 0.5); }
+[['bunny ears', '✌️', 1.2, 0.8, 4.5, -0.4], ['a fly on your nose', '🪰', 0.55, 0, 2.55, 1.15], ['a photobomber', '😜', 1.8, -2.1, 3.3, -0.6]].forEach(([n, e, s, x, y, z]) => {
+  const sp = K.emoji(e, s); sp.position.set(x, y, z); K.scene.add(sp); prob(n, sp, x, y, z);
+});
+
+// ---------- rules ----------
+const SHOTS = 6;
+const G = { shot: 0, clean: 0, t: 0, spawn: 0, pause: 0, worst: null, worstN: -1, worstList: [] };
+function startShot() { P.forEach(p => { p.on = false; p.obj.visible = false; }); G.t = 6.6 - G.shot * 0.4; G.spawn = 0.7; }
+function start() { Object.assign(G, { shot: 0, clean: 0, pause: 0, worst: null, worstN: -1, worstList: [] }); startShot(); K.set({ hint: 'Tap each problem to fix it before the flash.' }); K.play(); }
+K.onDown = (x, y) => {
+  if (G.pause > 0) return;
+  let best = null, bd = Math.max(44, 0.1 * Math.min(innerWidth, innerHeight));
+  for (const p of P) if (p.on) { const s = K.screenXY(p.pos), d = Math.hypot((s[0] - x) * innerWidth, (s[1] - y) * innerHeight); if (d < bd) { bd = d; best = p; } }
+  if (best) { best.on = false; best.obj.visible = false; K.sfx.tick(); }
+};
+function snap() {
+  const flaws = P.filter(p => p.on).map(p => p.name); let img = null;
+  K.renderer.render(K.scene, K.cam);
+  try { img = K.renderer.domElement.toDataURL('image/jpeg', 0.72); } catch (e) {}
+  K.flash(); K.beep(1800, 0.03); K.beep(700, 0.08, 'triangle', 0.1);
+  if (!flaws.length) { G.clean++; K.toast('Perfect. Your mom orders the big package.'); }
+  else K.toast('Captured forever: ' + flaws.join(', ') + '.', 1700);
+  if (flaws.length >= G.worstN) { G.worstN = flaws.length; G.worst = img; G.worstList = flaws; }
+  G.shot++; G.pause = 1.9;
+}
+function update(dt, t) {
+  kid.position.y = Math.sin(t * 2) * 0.02;
+  if (G.pause > 0) {
+    G.pause -= dt;
+    if (G.pause <= 0) {
+      if (G.shot < SHOTS) return startShot();
+      K.over({ title: 'Your yearbook photo', img: G.worst, score: G.clean, rows: [['Clean photos', G.clean + ' / ' + SHOTS], ['In the yearbook', G.worstList.join(', ') || 'nothing wrong at all']],
+        text: G.worstN <= 0 ? 'Six clean photos. They printed this one, and you look great.' : 'You took ' + G.clean + ' clean photos. They printed this one.' });
+    }
+    return;
+  }
+  G.t -= dt; G.spawn -= dt;
+  if (G.spawn <= 0 && G.t > 0.3) {
+    const off = P.filter(p => !p.on);
+    if (off.length) { const p = off[Math.random() * off.length | 0]; p.on = true; p.obj.visible = true; K.sfx.pop(); }
+    G.spawn = rnd(0.45, 1.0) * (1 - G.shot * 0.07);
+  }
+  K.set({ main: 'Photo ' + (G.shot + 1) + ' of ' + SHOTS + ' · clean: ' + G.clean, right: Math.max(0, Math.ceil(G.t)) + '', status: G.t < 1.2 ? 'SMILE!' : 'Hold still…' });
+  if (G.t <= 0) snap();
+}
+window.__g = { G, P };
+K.menu({ id: 'picture-day', title: 'Picture Day', pitch: 'You get one photo a year. It lives in a yearbook forever.',
+  text: 'Things go wrong with your face right up to the flash. Tap each one to fix it. Six photos, and the yearbook always prints the worst.',
+  how: [['Fix', 'tap the problem']], start });
+K.loop(update);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>The Mile</title>
+<link rel="stylesheet" href="../../shared/kit.css">
+</head>
+<body>
+<script src="../../shared/three.min.js"></script>
+<script src="../../shared/kit.js"></script>
+<script>
+(() => {
+'use strict';
+// The Mile: alternate left and right to run. Go too hard for too long and you cramp.
+const LEN = 400;
+const K = Kit.init({ bg: 0x93c5fd, accent: '#f97316', camP: [0.75, 4.6, 9.5], camL: [0.75, 3.8, 8.5], look: [0.75, 1.4, -8], fovP: 66, fovL: 52 });
+const { box, pick } = K;
+
+// ---------- the track ----------
+K.floor(120, 640, '#65a30d', '#5d9a0c', 20, 100).position.set(0, -0.03, -LEN / 2);
+box(7, 0.04, LEN + 60, 0xb45309, 0, 0, -LEN / 2);
+[-3, -1.5, 0, 1.5, 3].forEach(x => box(0.08, 0.02, LEN + 60, 0xffffff, x, 0.03, -LEN / 2));
+for (let d = 100; d < LEN; d += 100) {
+  const l = K.label((LEN - d) + ' m left', '#1c1917', '#facc15', 0.9); l.position.set(-6, 2.2, -d); K.scene.add(l);
+  const c = K.person(0xdc2626, 1.5); c.position.set(4.9, 0, -d); c.rotation.y = -Math.PI / 2; K.scene.add(c);
+}
+box(0.3, 5, 0.3, 0x1c1917, -3.8, 2.5, -LEN); box(0.3, 5, 0.3, 0x1c1917, 3.8, 2.5, -LEN);
+{ const l = K.label('FINISH', '#facc15', '#1c1917', 1.9); l.position.set(0, 5, -LEN); K.scene.add(l); }
+const RIVALS = [{ name: 'the track kid', v: 6.95, x: -2.25, c: 0x111827 }, { name: 'the average kid', v: 6.1, x: -0.75, c: 0x10b981 }, { name: 'the hoodie kid', v: 3.9, x: 2.25, c: 0x6b7280 }];
+RIVALS.forEach(r => { r.g = K.person(r.c, 1); r.g.rotation.y = Math.PI; K.scene.add(r.g); });
+const me = K.person(0x3b82f6, 1); me.rotation.y = Math.PI; K.scene.add(me);
+
+// ---------- rules ----------
+const COACH = ['"PACE YOURSELF."', '"This is not a race." (It is a race.)', '"FINISH STRONG. OR FINISH. EITHER ONE."'];
+const ORD = ['1st', '2nd', '3rd', '4th'];
+const G = { d: 0, v: 0, last: '', stitch: 0, cramp: 0, t: 0, cd: 0, mark: 0 };
+function start() {
+  Object.assign(G, { d: 0, v: 0, last: '', stitch: 0, cramp: 0, t: 0, cd: 2.6, mark: 0 });
+  RIVALS.forEach(r => { r.d = 0; r.fin = null; });
+  K.set({ hint: 'Tap LEFT, RIGHT, LEFT, RIGHT. Same side twice and you trip.', barLabel: 'SIDE STITCH', bar: 0 }); K.play();
+}
+function tap(side) {
+  if (G.cd > 0 || G.cramp > 0) return;
+  if (side !== G.last) { G.v = Math.min(11, G.v + 1.25); G.last = side; }
+  else { G.v *= 0.55; K.sfx.bad(); K.shake(0.2); K.toast('Same foot twice. You tripped.', 900); }
+}
+K.onDown = x => tap(x < 0.5 ? 'L' : 'R');
+K.onKey = c => { if (c === 'ArrowLeft' || c === 'KeyA') tap('L'); if (c === 'ArrowRight' || c === 'KeyD') tap('R'); };
+function update(dt) {
+  if (G.cd > 0) {
+    G.cd -= dt; K.set({ status: G.cd > 0 ? 'Ready… ' + Math.ceil(G.cd) : 'GO!' });
+    if (G.cd <= 0) { K.sfx.whistle(); setTimeout(() => K.set({ status: '' }), 700); }
+  } else {
+    G.t += dt;
+    G.v = Math.max(0, G.v - (0.9 + 0.11 * G.v * G.v) * dt);
+    if (G.cramp > 0) { G.cramp -= dt; G.v = Math.min(G.v, 2.4); }
+    if (G.v > 6.8) G.stitch += (G.v - 6.8) * 0.24 * dt; else if (G.v < 6.2) G.stitch = Math.max(0, G.stitch - 0.12 * dt);
+    if (G.stitch >= 1) { G.cramp = 2.6; G.stitch = 0.35; K.sfx.bad(); K.toast('SIDE CRAMP. Walk it off.', 1800); }
+    G.d += G.v * dt;
+    RIVALS.forEach((r, i) => { if (r.fin == null) { r.d += r.v * (1 + 0.06 * Math.sin(G.t * 0.7 + i * 2)) * dt; if (r.d >= LEN) r.fin = G.t; } });
+    if (G.mark < 3 && G.d >= (G.mark + 1) * 100) K.toast('Coach: ' + COACH[G.mark++], 1600);
+  }
+  me.position.set(0.75, 0, -G.d); K.run(me, G.d * 1.6, Math.min(0.9, G.v / 8));
+  RIVALS.forEach(r => { r.g.position.set(r.x, 0, -Math.min(r.d, LEN + 6)); K.run(r.g, r.d * 1.6, r.fin == null ? Math.min(0.9, r.v / 8) : 0); });
+  K.camOff.z = -G.d;
+  const place = 1 + RIVALS.filter(r => r.d > G.d).length;
+  K.set({ main: 'Place: ' + ORD[place - 1] + ' of 4', right: Math.max(0, Math.ceil(LEN - G.d)) + ' m', bar: G.cramp > 0 ? 1 : G.stitch });
+  if (G.d >= LEN || G.t > 150) {
+    const p = G.d >= LEN ? 1 + RIVALS.filter(r => r.fin != null).length : 4, time = +G.t.toFixed(1);
+    K.sfx.bell();
+    K.over({ title: ['FIRST. You beat the track kid.', 'Second. The track kid does club.', 'Third. A passing grade.', 'Last. The hoodie kid was walking.'][p - 1],
+      score: G.d >= LEN ? time : null, lower: true, fmt: v => v + ' s', rows: [['Place', ORD[p - 1] + ' of 4'], ['Time', time + ' s']],
+      text: G.d >= LEN ? 'Coach wrote your time on a clipboard and said nothing. High praise.' : 'Coach sent everyone in. You were still out there.' });
+  }
+}
+window.__g = { G, tap, RIVALS };
+K.menu({ id: 'the-mile', title: 'The Mile', pitch: 'P.E. is running the mile today. Nobody was warned.',
+  text: 'Alternate left and right to run. Sprinting fills the side stitch bar, and a full bar is a cramp, so save the sprint for the end.',
+  how: [['Run', 'tap left side, then right side'], ['Keys', 'Left and Right arrows, or A and D']], start });
+K.loop(update);
+})();
+</script>
+</body>
+</html>

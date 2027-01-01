@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Lunch Stack</title>
+<link rel="stylesheet" href="../../shared/kit.css">
+</head>
+<body>
+<script src="../../shared/three.min.js"></script>
+<script src="../../shared/kit.js"></script>
+<script>
+(() => {
+'use strict';
+// Lunch Stack: drop each food slab on the one below. Whatever hangs over falls off.
+const K = Kit.init({ bg: 0xfde68a, accent: '#ea580c', camP: [0, 6.5, 15], camL: [0, 5.5, 12], look: [0, 2.8, 0] });
+const { box, rnd } = K;
+
+// ---------- the cafeteria ----------
+K.floor(40, 30, '#e7e5e4', '#d6d3d1');
+box(40, 40, 0.4, 0xfef3c7, 0, 20, -6);
+box(14, 1.6, 4.5, 0x9ca3af, 0, 0.8, 0);
+box(6, 0.16, 3.4, 0x475569, 0, 1.68, 0);
+{ const l = K.label('TODAY: RECTANGLES', '#14532d', '#fff', 1.2); l.position.set(0, 7.4, -5.6); K.scene.add(l); }
+const lady = K.person(0xffffff, 1.8); lady.position.set(5.4, 0, -2.8); lady.rotation.y = -0.4; K.scene.add(lady);
+box(0.66, 0.14, 0.66, 0xe5e7eb, 0, 2.1, -0.03, lady);
+
+// ---------- rules ----------
+const H = 0.5, D = 2.6, BASE = 1.76, EDGE = 5.6;
+const FOODS = [['Pizza rectangle', 0xf59e0b], ['Mystery meat', 0x7c2d12], ['Green jello', 0x4ade80], ['Brownie', 0x422006], ['Fish stick raft', 0xd97706],
+  ['Mashed potatoes', 0xfef9c3], ['Tater tot casserole', 0xb45309], ['Square fruit cup', 0xfb7185], ['Chocolate milk brick', 0x78350f]];
+const MILE = { 5: 'The lunch lady is impressed.', 10: 'This is a fire hazard.', 15: 'Structural engineers are watching.', 20: 'It has its own weather.', 30: 'You need a permit for this.' };
+let meshes = [], layers = [], pieces = [], mover = null;
+const G = { score: 0, combo: 0, dead: 0, best: 0 };
+const layerY = i => BASE + H / 2 + i * H;
+function spawn() {
+  const top = layers[layers.length - 1], f = FOODS[G.score % FOODS.length], side = G.score % 2 ? 1 : -1;
+  const m = box(top.w, H, D, f[1], side * EDGE, layerY(layers.length) + 0.04, 0); meshes.push(m);
+  mover = { x: side * EDGE, dir: -side, w: top.w, mesh: m, food: f };
+  K.set({ sub: f[0] });
+}
+function start() {
+  meshes.forEach(m => K.scene.remove(m)); meshes = []; pieces = []; K.camOff.set(0, 0, 0);
+  G.score = 0; G.combo = 0; G.dead = 0;
+  layers = [{ x: 0, w: 4.2 }]; meshes.push(box(4.2, H, D, 0xe5e7eb, 0, layerY(0), 0));
+  spawn(); K.set({ hint: 'Tap to drop. Line it up with the one below.' }); K.play();
+}
+function tap() {
+  if (G.dead > 0 || !mover) return;
+  const top = layers[layers.length - 1], m = mover, side = m.x > top.x ? 1 : -1;
+  const l = Math.max(m.x - m.w / 2, top.x - top.w / 2), r = Math.min(m.x + m.w / 2, top.x + top.w / 2), ov = r - l;
+  if (ov <= 0.08) {
+    pieces.push({ m: m.mesh, vx: side * 1.5, vy: 0, rz: -side * 2 }); mover = null; G.dead = 1.4;
+    K.sfx.bad(); K.shake(0.4); K.toast('It hit the floor. The cafeteria applauds.'); return;
+  }
+  let nx = (l + r) / 2, nw = ov;
+  if (Math.abs(m.x - top.x) < 0.14) { nx = top.x; nw = top.w; G.combo++; K.sfx.great(); K.toast(G.combo > 1 ? 'PERFECT x' + G.combo : 'PERFECT', 900); }
+  else {
+    G.combo = 0; K.sfx.good();
+    const cw = m.w - ov, cm = box(cw, H, D, m.food[1], side > 0 ? r + cw / 2 : l - cw / 2, m.mesh.position.y, 0);
+    meshes.push(cm); pieces.push({ m: cm, vx: side * 1.5, vy: 0, rz: -side * 2 });
+  }
+  K.scene.remove(m.mesh); meshes.push(box(nw, H, D, m.food[1], nx, layerY(layers.length), 0));
+  layers.push({ x: nx, w: nw }); G.score++;
+  if (MILE[G.score]) K.toast(MILE[G.score]);
+  if (nw < 0.25) { mover = null; G.dead = 1.2; K.toast('There is nothing left to stand on.'); return; }
+  spawn();
+}
+K.onDown = tap; K.onKey = c => { if (c === 'Space') tap(); };
+function update(dt) {
+  if (mover) {
+    const sp = Math.min(9.5, 3.4 + G.score * 0.13);
+    mover.x += mover.dir * sp * dt;
+    if (mover.x > EDGE) { mover.x = EDGE; mover.dir = -1; } if (mover.x < -EDGE) { mover.x = -EDGE; mover.dir = 1; }
+    mover.mesh.position.x = mover.x;
+  }
+  for (const p of pieces) { p.vy -= 18 * dt; p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.rotation.z += p.rz * dt; }
+  K.camOff.y += (Math.max(0, (layers.length - 3) * H) - K.camOff.y) * Math.min(1, dt * 3);
+  K.set({ main: 'Stacked: ' + G.score });
+  if (G.dead > 0) {
+    G.dead -= dt;
+    if (G.dead <= 0) K.over({ title: 'Lunch is served. On the floor.', score: G.score, rows: [['Items stacked', G.score], ['Tower height', (G.score * 2) + ' inches']],
+      text: G.score >= 20 ? 'They are naming a table after you.' : G.score >= 10 ? 'A tray that tall gets its own seat.' : 'The lunch lady has seen worse. Not today, but she has.' });
+  }
+}
+window.__g = { G, tap, get mover() { return mover; }, get layers() { return layers; } };
+K.menu({ id: 'lunch-stack', title: 'Lunch Stack', pitch: 'The lunch lady keeps serving. Your tray is only so big.',
+  text: 'Tap to drop each item onto the stack. Anything hanging over the edge falls off, so the next one has less room. Line it up exactly for a PERFECT.',
+  how: [['Tap', 'anywhere, or Space']], start });
+K.loop(update);
+})();
+</script>
+</body>
+</html>
